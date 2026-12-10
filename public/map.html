@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UBIMAP · Mapa del proyecto</title>
+  <link rel="icon" href="/img/favicon.svg">
+  <link rel="stylesheet" href="/vendor/maplibre/maplibre-gl.css">
+  <link rel="stylesheet" href="/vendor/draw/mapbox-gl-draw.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/map.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="btn btn-ghost btn-sm btn-icon tb-back" title="Volver a proyectos"><i data-lucide="arrow-left"></i></a>
+    <div class="logo-mark sm"><i data-lucide="map-pinned"></i></div>
+    <div class="proj">
+      <div class="proj-name"><span id="pName">Cargando…</span> <span class="badge" id="pStatus"></span></div>
+      <div class="proj-meta"><span class="mono" id="pCode"></span><span id="pLoc"></span></div>
+    </div>
+    <div class="geo input-icon">
+      <i data-lucide="search"></i>
+      <input class="input" id="geoSearch" placeholder="Buscar dirección, avenida, lugar o coordenadas (lat, lng)…" autocomplete="off">
+      <div class="results hidden" id="geoResults"></div>
+    </div>
+    <div class="tb-actions">
+      <div class="saving" id="saving"><span class="spinner"></span>Guardando…</div>
+      <button class="btn btn-sm" id="btnRoads" title="Clasificación de vías (avenidas, calles, trochas)"><i data-lucide="waypoints"></i> Vías</button>
+      <button class="btn btn-sm" id="btn3d" title="Vista 3D con edificios y relieve"><i data-lucide="box"></i> 3D</button>
+      <button class="btn btn-sm" id="btnPrint"><i data-lucide="printer"></i> Imprimir</button>
+      <div class="avatar sm" id="meAvatar" title=""></div>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Barra de herramientas -->
+    <nav class="tools" id="tools">
+      <button data-tool="select" class="on" title="Seleccionar (V)"><i data-lucide="mouse-pointer-2"></i><span>Selección</span></button>
+      <div class="sep"></div>
+      <button data-tool="poi" title="Marcar punto: negocio, casa, etc. (P)"><i data-lucide="map-pin-plus"></i><span>Punto</span></button>
+      <button data-tool="route" title="Trazar ruta manual (R)"><i data-lucide="spline"></i><span>Ruta</span></button>
+      <button data-tool="route_auto" title="Ruta automática por vías (A)"><i data-lucide="navigation"></i><span>Ruta auto</span></button>
+      <button data-tool="zone" title="Dibujar zona (Z)"><i data-lucide="pentagon"></i><span>Zona</span></button>
+      <button data-tool="radius" title="Radio de influencia (C)"><i data-lucide="circle-dot"></i><span>Radio</span></button>
+      <button data-tool="note" title="Nota de campo (N)"><i data-lucide="sticky-note"></i><span>Nota</span></button>
+      <div class="sep"></div>
+      <button data-tool="measure_line" title="Medir distancia (M)"><i data-lucide="ruler"></i><span>Distancia</span></button>
+      <button data-tool="measure_area" title="Medir área"><i data-lucide="square-dashed"></i><span>Área</span></button>
+      <button data-tool="analyze" title="Estudio de zona: vías y negocios"><i data-lucide="scan-search"></i><span>Estudiar</span></button>
+    </nav>
+
+    <!-- Mapa -->
+    <div class="map-wrap">
+      <div id="map"></div>
+      <div class="hint hidden" id="hint"></div>
+      <div class="basemaps" id="basemaps"></div>
+      <div class="legend hidden" id="roadLegend"></div>
+      <div class="coords mono" id="coords"></div>
+    </div>
+
+    <!-- Panel lateral -->
+    <aside class="panel">
+      <div class="tabs" id="tabs">
+        <button data-tab="elements" class="on"><i data-lucide="layers"></i> Elementos</button>
+        <button data-tab="analysis"><i data-lucide="chart-column"></i> Análisis</button>
+        <button data-tab="project"><i data-lucide="folder-cog"></i> Proyecto</button>
+      </div>
+      <div class="tab-body" id="tabElements">
+        <div class="el-head">
+          <div class="input-icon"><i data-lucide="search"></i><input class="input sm" id="elFilter" placeholder="Filtrar elementos…"></div>
+        </div>
+        <div class="chips" id="kindChips"></div>
+        <div id="elList" class="el-list"></div>
+      </div>
+      <div class="tab-body hidden" id="tabAnalysis"></div>
+      <div class="tab-body hidden" id="tabProject"></div>
+      <!-- Detalle del elemento seleccionado -->
+      <div class="detail hidden" id="detail"></div>
+    </aside>
+  </div>
+
+  <script src="/vendor/lucide.min.js"></script>
+  <script src="/vendor/maplibre/maplibre-gl.js"></script>
+  <script src="/vendor/draw/mapbox-gl-draw.js"></script>
+  <script src="/vendor/turf.min.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/map/core.js"></script>
+  <script src="/js/map/analysis.js"></script>
+  <script src="/js/map/editor.js"></script>
+</body>
+</html>

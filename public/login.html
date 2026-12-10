@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UBIMAP · Iniciar sesión</title>
+  <link rel="icon" href="/img/favicon.svg">
+  <link rel="stylesheet" href="/css/app.css">
+  <style>
+    body { display: grid; grid-template-columns: 1.15fr 1fr; min-height: 100vh; background: #fff; }
+    .hero {
+      position: relative; overflow: hidden; color: #e6edf8; padding: 44px 56px;
+      background: radial-gradient(1200px 600px at 15% 110%, rgba(18, 181, 166, .28), transparent 60%),
+                  radial-gradient(900px 500px at 100% -10%, rgba(31, 94, 255, .35), transparent 60%), var(--navy);
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .hero svg.grid { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5; }
+    .hero > * { position: relative; }
+    .hero h1 { font-size: 40px; line-height: 1.1; max-width: 520px; letter-spacing: -.02em; }
+    .hero h1 span { background: linear-gradient(90deg, #7ea2ff, #3fe0cf); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero p.lead { font-size: 16px; color: #a9b7cf; max-width: 480px; line-height: 1.6; margin-top: 16px; }
+    .feats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 540px; margin-top: 34px; }
+    .feat { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); }
+    .feat svg { color: #7ea2ff; margin-top: 2px; }
+    .feat b { display: block; font-size: 13.5px; color: #fff; }
+    .feat span { font-size: 12.5px; color: #93a3bf; }
+    .hero footer { font-size: 12px; color: #6f7f9c; }
+    .panel { display: flex; align-items: center; justify-content: center; padding: 40px; }
+    .form { width: 100%; max-width: 380px; }
+    .form h2 { font-size: 26px; }
+    .form p.sub { color: var(--text-2); margin: 8px 0 28px; }
+    .error-box { display: none; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 13px; margin-bottom: 14px; border: 1px solid #fecaca; }
+    .pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+    .foot-note { margin-top: 26px; font-size: 12.5px; color: var(--text-3); text-align: center; }
+    @media (max-width: 900px) { body { grid-template-columns: 1fr; } .hero { display: none; } }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <svg class="grid" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="rgba(255,255,255,.05)"/></pattern>
+      </defs>
+      <rect width="800" height="800" fill="url(#g)"/>
+      <path d="M-20 520 C 120 470, 220 560, 340 500 S 560 380, 820 430" stroke="#1f5eff" stroke-width="3" fill="none" opacity=".55" stroke-dasharray="10 8"/>
+      <path d="M90 -20 L 160 260 L 120 520 L 210 820" stroke="rgba(255,255,255,.12)" stroke-width="10" fill="none"/>
+      <path d="M-20 300 L 420 330 L 820 250" stroke="rgba(255,255,255,.1)" stroke-width="7" fill="none"/>
+      <path d="M520 -20 L 470 330 L 560 820" stroke="rgba(255,255,255,.08)" stroke-width="5" fill="none"/>
+      <polygon points="470,520 640,480 700,640 520,690" fill="rgba(220,38,38,.18)" stroke="#ef4444" stroke-width="1.5"/>
+      <polygon points="180,120 330,100 360,230 210,250" fill="rgba(22,163,74,.18)" stroke="#22c55e" stroke-width="1.5"/>
+      <circle cx="600" cy="200" r="70" fill="rgba(31,94,255,.12)" stroke="#5b8cff" stroke-dasharray="4 4"/>
+      <circle cx="600" cy="200" r="6" fill="#5b8cff"/>
+      <circle cx="340" cy="500" r="6" fill="#3fe0cf"/><circle cx="160" cy="260" r="6" fill="#f59e0b"/>
+    </svg>
+    <div class="logo"><div class="logo-mark"><i data-lucide="map-pinned"></i></div><div>UBIMAP<small>INTELIGENCIA TERRITORIAL</small></div></div>
+    <div>
+      <h1>Sondeo y estudio de zona <span>con precisión de campo</span></h1>
+      <p class="lead">Crea proyectos, levanta negocios y viviendas, traza rutas, clasifica zonas de riesgo y oportunidad, analiza vías en 3D y entrega planos listos para imprimir.</p>
+      <div class="feats">
+        <div class="feat"><i data-lucide="store"></i><div><b>Puntos de interés</b><span>Negocios, viviendas, competencia</span></div></div>
+        <div class="feat"><i data-lucide="route"></i><div><b>Rutas</b><span>Manuales o calculadas por vías</span></div></div>
+        <div class="feat"><i data-lucide="shield-alert"></i><div><b>Zonificación</b><span>Zonas rojas, amarillas y verdes</span></div></div>
+        <div class="feat"><i data-lucide="box"></i><div><b>Vista 3D y planos</b><span>Edificios, relieve e impresión</span></div></div>
+      </div>
+    </div>
+    <footer>© <span id="yr"></span> UBIMAP · Datos cartográficos © colaboradores de OpenStreetMap</footer>
+  </section>
+
+  <main class="panel">
+    <form class="form" id="loginForm" autocomplete="on">
+      <h2>Iniciar sesión</h2>
+      <p class="sub">Ingresa con tu cuenta para acceder a tus proyectos.</p>
+      <div class="error-box" id="err"><i data-lucide="circle-alert"></i><span></span></div>
+      <div class="field">
+        <label for="email">Correo electrónico</label>
+        <div class="input-icon"><i data-lucide="mail"></i><input class="input" id="email" type="email" required autocomplete="username" placeholder="nombre@empresa.com"></div>
+      </div>
+      <div class="field">
+        <label for="password">Contraseña</label>
+        <div class="input-icon" style="position:relative">
+          <i data-lucide="lock"></i>
+          <input class="input" id="password" type="password" required autocomplete="current-password" placeholder="••••••••" style="padding-right:44px">
+          <button type="button" class="btn btn-ghost btn-sm btn-icon pw-toggle" id="pwToggle" aria-label="Mostrar contraseña"><i data-lucide="eye"></i></button>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block" id="submit" style="height:44px;margin-top:6px">Ingresar <i data-lucide="arrow-right"></i></button>
+      <p class="foot-note">¿No tienes cuenta? Solicítala al administrador de UBIMAP.</p>
+    </form>
+  </main>
+
+  <script src="/vendor/lucide.min.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    icons();
+    document.getElementById('yr').textContent = new Date().getFullYear();
+    const err = document.getElementById('err');
+    document.getElementById('pwToggle').onclick = () => {
+      const p = document.getElementById('password');
+      p.type = p.type === 'password' ? 'text' : 'password';
+    };
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submit');
+      btn.disabled = true; err.style.display = 'none';
+      try {
+        await API.post('/auth/login', { email: email.value, password: password.value });
+        location.href = '/';
+      } catch (ex) {
+        err.querySelector('span').textContent = ex.message;
+        err.style.display = 'flex';
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

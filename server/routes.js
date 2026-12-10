@@ -1,0 +1,240 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const db = require('./db');
+const { requireAuth, requireAdmin } = require('./auth');
+
+const router = express.Router();
+router.use(requireAuth);
+
+const KINDS = ['poi', 'route', 'zone', 'radius', 'note'];
+const GEOM_TYPES = ['Point', 'LineString', 'Polygon', 'MultiPolygon', 'MultiLineString'];
+
+const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
+
+// ---------- Proyectos ----------
+
+// Un analista ve sus proyectos; un admin ve todos.
+async function loadProject(req, res) {
+  const id = Number(req.params.id);
+  const { rows } = await db.query(
+    `SELECT p.*, u.name AS owner_name FROM projects p JOIN users u ON u.id=p.owner_id WHERE p.id=$1`, [id]);
+  const p = rows[0];
+  if (!p || (req.user.role !== 'admin' && p.owner_id !== req.user.id)) {
+    res.status(404).json({ error: 'Proyecto no encontrado' });
+    return null;
+  }
+  return p;
+}
+
+function cleanProject(b) {
+  const out = {
+    name: String(b.name || '').trim().slice(0, 160),
+    code: b.code ? String(b.code).trim().slice(0, 30) : null,
+    description: b.description ? String(b.description).slice(0, 4000) : null,
+    client: b.client ? String(b.client).trim().slice(0, 160) : null,
+    purpose: b.purpose ? String(b.purpose).slice(0, 60) : null,
+    location_name: b.location_name ? String(b.location_name).slice(0, 255) : null,
+    center_lng: Number(b.center_lng),
+    center_lat: Number(b.center_lat),
+    zoom: Number(b.zoom || 15),
+    status: ['activo', 'en_revision', 'cerrado'].includes(b.status) ? b.status : 'activo',
+  };
+  return out;
+}
+
+router.get('/projects', wrap(async (req, res) => {
+  const admin = req.user.role === 'admin';
+  const { rows } = await db.query(`
+    SELECT p.*, u.name AS owner_name,
+      (SELECT COUNT(*)::int FROM features f WHERE f.project_id=p.id) AS feature_count,
+      (SELECT COUNT(*)::int FROM features f WHERE f.project_id=p.id AND f.kind='poi') AS poi_count,
+      (SELECT COUNT(*)::int FROM features f WHERE f.project_id=p.id AND f.kind='zone') AS zone_count,
+      (SELECT COUNT(*)::int FROM features f WHERE f.project_id=p.id AND f.kind='route') AS route_count
+    FROM projects p JOIN users u ON u.id=p.owner_id
+    ${admin ? '' : 'WHERE p.owner_id=$1'}
+    ORDER BY p.updated_at DESC`, admin ? [] : [req.user.id]);
+  res.json(rows);
+}));
+
+router.post('/projects', wrap(async (req, res) => {
+  const p = cleanProject(req.body);
+  if (!p.name) return res.status(400).json({ error: 'El nombre del proyecto es obligatorio' });
+  if (!Number.isFinite(p.center_lng) || !Number.isFinite(p.center_lat)) {
+    return res.status(400).json({ error: 'Selecciona la ubicación del proyecto en el mapa' });
+  }
+  const { rows } = await db.query(
+    `INSERT INTO projects (owner_id, code, name, description, client, purpose, location_name, center_lng, center_lat, zoom, status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+    [req.user.id, p.code, p.name, p.description, p.client, p.purpose, p.location_name, p.center_lng, p.center_lat, p.zoom, p.status]);
+  const created = rows[0];
+  if (!created.code) {
+    const code = `UBM-${new Date().getFullYear()}-${String(created.id).padStart(4, '0')}`;
+    await db.query('UPDATE projects SET code=$1 WHERE id=$2', [code, created.id]);
+    created.code = code;
+  }
+  db.log(created.id, req.user.id, 'proyecto_creado', created.name);
+  res.status(201).json(created);
+}));
+
+router.get('/projects/:id', wrap(async (req, res) => {
+  const p = await loadProject(req, res);
+  if (p) res.json(p);
+}));
+
+router.put('/projects/:id', wrap(async (req, res) => {
+  const cur = await loadProject(req, res);
+  if (!cur) return;
+  const p = cleanProject({ ...cur, ...req.body });
+  if (!p.name) return res.status(400).json({ error: 'El nombre del proyecto es obligatorio' });
+  const { rows } = await db.query(
+    `UPDATE projects SET code=$1, name=$2, description=$3, client=$4, purpose=$5, location_name=$6,
+       center_lng=$7, center_lat=$8, zoom=$9, status=$10, updated_at=now() WHERE id=$11 RETURNING *`,
+    [p.code, p.name, p.description, p.client, p.purpose, p.location_name, p.center_lng, p.center_lat, p.zoom, p.status, cur.id]);
+  db.log(cur.id, req.user.id, 'proyecto_editado', p.name);
+  res.json(rows[0]);
+}));
+
+router.delete('/projects/:id', wrap(async (req, res) => {
+  const cur = await loadProject(req, res);
+  if (!cur) return;
+  await db.query('DELETE FROM projects WHERE id=$1', [cur.id]);
+  res.json({ ok: true });
+}));
+
+router.get('/projects/:id/activity', wrap(async (req, res) => {
+  const p = await loadProject(req, res);
+  if (!p) return;
+  const { rows } = await db.query(
+    `SELECT a.*, u.name AS user_name FROM activity a LEFT JOIN users u ON u.id=a.user_id
+     WHERE a.project_id=$1 ORDER BY a.created_at DESC LIMIT 50`, [p.id]);
+  res.json(rows);
+}));
+
+// ---------- Elementos del mapa (features) ----------
+
+function cleanFeature(b) {
+  const geom = b.geometry;
+  if (!geom || !GEOM_TYPES.includes(geom.type) || !Array.isArray(geom.coordinates)) return { error: 'Geometría inválida' };
+  if (!KINDS.includes(b.kind)) return { error: 'Tipo de elemento inválido' };
+  const color = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(b.color || '') ? b.color : '#2563eb';
+  return {
+    kind: b.kind,
+    category: String(b.category || 'otro').slice(0, 40),
+    name: String(b.name || 'Sin nombre').trim().slice(0, 200) || 'Sin nombre',
+    description: b.description ? String(b.description).slice(0, 4000) : null,
+    color,
+    properties: b.properties && typeof b.properties === 'object' ? b.properties : {},
+    geometry: geom,
+    visible: b.visible !== false,
+  };
+}
+
+router.get('/projects/:id/features', wrap(async (req, res) => {
+  const p = await loadProject(req, res);
+  if (!p) return;
+  const { rows } = await db.query(
+    `SELECT f.*, u.name AS created_by_name FROM features f LEFT JOIN users u ON u.id=f.created_by
+     WHERE f.project_id=$1 ORDER BY f.created_at`, [p.id]);
+  res.json(rows);
+}));
+
+router.post('/projects/:id/features', wrap(async (req, res) => {
+  const p = await loadProject(req, res);
+  if (!p) return;
+  const list = Array.isArray(req.body) ? req.body : [req.body];
+  if (list.length > 2000) return res.status(400).json({ error: 'Máximo 2000 elementos por importación' });
+  const out = [];
+  for (const raw of list) {
+    const f = cleanFeature(raw);
+    if (f.error) { if (list.length === 1) return res.status(400).json(f); continue; }
+    const { rows } = await db.query(
+      `INSERT INTO features (project_id, kind, category, name, description, color, properties, geometry, visible, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      [p.id, f.kind, f.category, f.name, f.description, f.color, f.properties, JSON.stringify(f.geometry), f.visible, req.user.id]);
+    out.push({ ...rows[0], created_by_name: req.user.name });
+  }
+  await db.query('UPDATE projects SET updated_at=now() WHERE id=$1', [p.id]);
+  db.log(p.id, req.user.id, list.length > 1 ? 'importacion' : 'elemento_creado',
+    list.length > 1 ? `${out.length} elementos` : out[0]?.name);
+  res.status(201).json(Array.isArray(req.body) ? out : out[0]);
+}));
+
+async function loadFeature(req, res) {
+  const p = await loadProject(req, res);
+  if (!p) return null;
+  const { rows } = await db.query('SELECT * FROM features WHERE id=$1 AND project_id=$2', [Number(req.params.fid), p.id]);
+  if (!rows[0]) { res.status(404).json({ error: 'Elemento no encontrado' }); return null; }
+  return { p, f: rows[0] };
+}
+
+router.put('/projects/:id/features/:fid', wrap(async (req, res) => {
+  const r = await loadFeature(req, res);
+  if (!r) return;
+  const f = cleanFeature({ ...r.f, ...req.body });
+  if (f.error) return res.status(400).json(f);
+  const { rows } = await db.query(
+    `UPDATE features SET kind=$1, category=$2, name=$3, description=$4, color=$5, properties=$6, geometry=$7,
+       visible=$8, updated_at=now() WHERE id=$9 RETURNING *`,
+    [f.kind, f.category, f.name, f.description, f.color, f.properties, JSON.stringify(f.geometry), f.visible, r.f.id]);
+  await db.query('UPDATE projects SET updated_at=now() WHERE id=$1', [r.p.id]);
+  db.log(r.p.id, req.user.id, 'elemento_editado', f.name);
+  res.json(rows[0]);
+}));
+
+router.delete('/projects/:id/features/:fid', wrap(async (req, res) => {
+  const r = await loadFeature(req, res);
+  if (!r) return;
+  await db.query('DELETE FROM features WHERE id=$1', [r.f.id]);
+  db.log(r.p.id, req.user.id, 'elemento_eliminado', r.f.name);
+  res.json({ ok: true });
+}));
+
+// ---------- Usuarios (solo admin) ----------
+
+router.get('/users', requireAdmin, wrap(async (req, res) => {
+  const { rows } = await db.query(
+    `SELECT id, name, email, role, active, created_at, last_login,
+       (SELECT COUNT(*)::int FROM projects p WHERE p.owner_id=users.id) AS project_count
+     FROM users ORDER BY created_at`);
+  res.json(rows);
+}));
+
+router.post('/users', requireAdmin, wrap(async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  const role = req.body.role === 'admin' ? 'admin' : 'analista';
+  if (!name || !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'Nombre y correo válidos son obligatorios' });
+  if (password.length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
+  try {
+    const { rows } = await db.query(
+      'INSERT INTO users (name, email, password_hash, role) VALUES ($1,$2,$3,$4) RETURNING id, name, email, role, active, created_at',
+      [name, email, await bcrypt.hash(password, 10), role]);
+    res.status(201).json(rows[0]);
+  } catch (e) {
+    if (e.code === '23505') return res.status(400).json({ error: 'Ya existe un usuario con ese correo' });
+    throw e;
+  }
+}));
+
+router.put('/users/:uid', requireAdmin, wrap(async (req, res) => {
+  const uid = Number(req.params.uid);
+  if (uid === req.user.id && (req.body.active === false || req.body.role === 'analista')) {
+    return res.status(400).json({ error: 'No puedes desactivarte ni quitarte el rol de administrador' });
+  }
+  const sets = [], vals = [];
+  if (typeof req.body.active === 'boolean') { vals.push(req.body.active); sets.push(`active=$${vals.length}`); }
+  if (['admin', 'analista'].includes(req.body.role)) { vals.push(req.body.role); sets.push(`role=$${vals.length}`); }
+  if (req.body.password) {
+    if (String(req.body.password).length < 8) return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
+    vals.push(await bcrypt.hash(String(req.body.password), 10)); sets.push(`password_hash=$${vals.length}`);
+  }
+  if (!sets.length) return res.status(400).json({ error: 'Nada que actualizar' });
+  vals.push(uid);
+  const { rows } = await db.query(
+    `UPDATE users SET ${sets.join(', ')} WHERE id=$${vals.length} RETURNING id, name, email, role, active`, vals);
+  if (!rows[0]) return res.status(404).json({ error: 'Usuario no encontrado' });
+  res.json(rows[0]);
+}));
+
+module.exports = router;

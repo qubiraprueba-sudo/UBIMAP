@@ -1,0 +1,365 @@
+/* =========================================================
+   UBIMAP — núcleo cartográfico compartido (editor e impresión)
+   ========================================================= */
+const UBM = {};
+
+/* ---------- Catálogo de categorías ---------- */
+UBM.CATS = {
+  poi: [
+    { id: 'negocio', name: 'Negocio', icon: 'Store', color: '#2563eb' },
+    { id: 'restaurante', name: 'Restaurante / comida', icon: 'Utensils', color: '#ea580c' },
+    { id: 'bodega', name: 'Bodega / minimarket', icon: 'ShoppingBasket', color: '#0891b2' },
+    { id: 'mercado', name: 'Mercado / galería', icon: 'ShoppingCart', color: '#ca8a04' },
+    { id: 'vivienda', name: 'Casa / vivienda', icon: 'House', color: '#65a30d' },
+    { id: 'edificio', name: 'Edificio / condominio', icon: 'Building2', color: '#475569' },
+    { id: 'lote', name: 'Lote / terreno', icon: 'LandPlot', color: '#a16207' },
+    { id: 'cliente', name: 'Cliente potencial', icon: 'UserCheck', color: '#16a34a' },
+    { id: 'competencia', name: 'Competencia', icon: 'Swords', color: '#dc2626' },
+    { id: 'colegio', name: 'Colegio / educación', icon: 'School', color: '#7c3aed' },
+    { id: 'salud', name: 'Salud / farmacia', icon: 'Hospital', color: '#e11d48' },
+    { id: 'banco', name: 'Banco / agente', icon: 'Landmark', color: '#0f766e' },
+    { id: 'seguridad', name: 'Comisaría / serenazgo', icon: 'Shield', color: '#1e3a8a' },
+    { id: 'transporte', name: 'Paradero / transporte', icon: 'Bus', color: '#9333ea' },
+    { id: 'grifo', name: 'Grifo / estación', icon: 'Fuel', color: '#b45309' },
+    { id: 'parque', name: 'Parque / área verde', icon: 'Trees', color: '#15803d' },
+    { id: 'incidente', name: 'Incidente / riesgo', icon: 'TriangleAlert', color: '#b91c1c' },
+    { id: 'otro', name: 'Otro punto', icon: 'MapPin', color: '#64748b' },
+  ],
+  zone: [
+    { id: 'roja', name: 'Zona roja (riesgo alto)', color: '#dc2626' },
+    { id: 'amarilla', name: 'Zona amarilla (precaución)', color: '#eab308' },
+    { id: 'verde', name: 'Zona verde (segura / oportunidad)', color: '#16a34a' },
+    { id: 'comercial', name: 'Zona comercial', color: '#7c3aed' },
+    { id: 'residencial', name: 'Zona residencial', color: '#0ea5e9' },
+    { id: 'industrial', name: 'Zona industrial', color: '#64748b' },
+    { id: 'estudio', name: 'Área de estudio', color: '#1f5eff' },
+    { id: 'otra', name: 'Otra zona', color: '#db2777' },
+  ],
+  route: [
+    { id: 'recorrido', name: 'Ruta de recorrido', color: '#1f5eff' },
+    { id: 'reparto', name: 'Ruta de reparto', color: '#0d9488' },
+    { id: 'acceso', name: 'Vía de acceso', color: '#f59e0b' },
+    { id: 'alternativa', name: 'Ruta alternativa', color: '#7c3aed', dash: true },
+    { id: 'evacuacion', name: 'Ruta de evacuación', color: '#16a34a', dash: true },
+    { id: 'peligrosa', name: 'Ruta peligrosa', color: '#dc2626', dash: true },
+  ],
+  radius: [
+    { id: 'influencia', name: 'Área de influencia', color: '#1f5eff' },
+    { id: 'cobertura', name: 'Cobertura de servicio', color: '#0d9488' },
+    { id: 'riesgo', name: 'Radio de riesgo', color: '#dc2626' },
+  ],
+  note: [
+    { id: 'nota', name: 'Nota de campo', color: '#f59e0b' },
+  ],
+};
+UBM.KIND_LABEL = { poi: 'Puntos', route: 'Rutas', zone: 'Zonas', radius: 'Radios', note: 'Notas' };
+UBM.KIND_ICON = { poi: 'map-pin', route: 'route', zone: 'hexagon', radius: 'circle-dot', note: 'sticky-note' };
+UBM.cat = (kind, id) => (UBM.CATS[kind] || []).find((c) => c.id === id) || (UBM.CATS[kind] || [])[0] || { id, name: id, color: '#64748b' };
+
+/* ---------- Mapas base ---------- */
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+UBM.BASEMAPS = {
+  calles: { name: 'Calles', style: 'https://tiles.openfreemap.org/styles/liberty', thumb: `${ESRI}/World_Street_Map/MapServer/tile/14/8546/4652` },
+  claro: { name: 'Claro', style: 'https://tiles.openfreemap.org/styles/positron', thumb: `${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/14/8546/4652` },
+  oscuro: { name: 'Oscuro', style: 'https://tiles.openfreemap.org/styles/dark', thumb: `${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/14/8546/4652` },
+  satelite: {
+    name: 'Satélite',
+    style: () => rasterStyle([`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], 'Imágenes © Esri, Maxar, Earthstar Geographics', 19),
+    thumb: `${ESRI}/World_Imagery/MapServer/tile/14/8546/4652`,
+  },
+  hibrido: {
+    name: 'Híbrido',
+    style: () => rasterStyle([`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], 'Imágenes © Esri, Maxar · Referencia © Esri', 19,
+      [[`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`]]),
+    thumb: `${ESRI}/World_Imagery/MapServer/tile/14/8546/4652`,
+  },
+  osm: {
+    name: 'OSM',
+    style: () => rasterStyle(['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], '© colaboradores de OpenStreetMap', 19),
+    thumb: 'https://tile.openstreetmap.org/14/4652/8546.png',
+  },
+};
+UBM.resolveStyle = (key) => {
+  const b = UBM.BASEMAPS[key] || UBM.BASEMAPS.calles;
+  return typeof b.style === 'function' ? b.style() : b.style;
+};
+
+/* ---------- Clasificación vial (OpenMapTiles "transportation") ---------- */
+UBM.ROAD_CLASSES = [
+  { id: 'motorway', name: 'Vía expresa / autopista', color: '#e11d48', match: ['motorway', 'trunk'] },
+  { id: 'primary', name: 'Avenida principal', color: '#f97316', match: ['primary'] },
+  { id: 'secondary', name: 'Avenida secundaria', color: '#eab308', match: ['secondary'] },
+  { id: 'tertiary', name: 'Vía colectora', color: '#22c55e', match: ['tertiary'] },
+  { id: 'minor', name: 'Calle / jirón', color: '#3b82f6', match: ['minor', 'residential', 'unclassified', 'living_street'] },
+  { id: 'service', name: 'Vía de servicio', color: '#a855f7', match: ['service'] },
+  { id: 'track', name: 'Trocha / sin asfaltar', color: '#a16207', match: ['track'] },
+  { id: 'path', name: 'Peatonal / ciclovía', color: '#94a3b8', match: ['path', 'pedestrian', 'footway', 'cycleway', 'steps'] },
+];
+
+/* ---------- Iconos dibujados en canvas (sincrónico) ---------- */
+function drawLucide(ctx, name) {
+  const node = window.lucide && lucide.icons[name];
+  if (!node) return;
+  for (const [tag, a] of node) {
+    ctx.beginPath();
+    if (tag === 'path') { ctx.stroke(new Path2D(a.d)); continue; }
+    if (tag === 'circle') ctx.arc(+a.cx, +a.cy, +a.r, 0, Math.PI * 2);
+    else if (tag === 'ellipse') ctx.ellipse(+a.cx, +a.cy, +a.rx, +a.ry, 0, 0, Math.PI * 2);
+    else if (tag === 'rect') ctx.roundRect ? ctx.roundRect(+a.x, +a.y, +a.width, +a.height, +(a.rx || 0)) : ctx.rect(+a.x, +a.y, +a.width, +a.height);
+    else if (tag === 'line') { ctx.moveTo(+a.x1, +a.y1); ctx.lineTo(+a.x2, +a.y2); }
+    else if (tag === 'polyline' || tag === 'polygon') {
+      const pts = a.points.trim().split(/[\s,]+/).map(Number);
+      ctx.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+      if (tag === 'polygon') ctx.closePath();
+    }
+    ctx.stroke();
+  }
+}
+
+function makeImage(id) {
+  const R = 2;
+  const [type, a, b] = id.split('|');
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d');
+  if (type === 'pin') {
+    const W = 34, H = 44, color = b || '#2563eb';
+    cv.width = W * R; cv.height = H * R; ctx.scale(R, R);
+    ctx.fillStyle = 'rgba(0,0,0,.22)';
+    ctx.beginPath(); ctx.ellipse(17, 41.5, 6, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(17, 16, 14, 0.78 * Math.PI, 0.22 * Math.PI, false); ctx.lineTo(17, 40); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill();
+    ctx.lineWidth = 2.2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.save(); ctx.translate(9, 8); ctx.scale(16 / 24, 16 / 24);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    drawLucide(ctx, a); ctx.restore();
+  } else if (type === 'note') {
+    const S = 30, color = a || '#f59e0b';
+    cv.width = S * R; cv.height = S * R; ctx.scale(R, R);
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(2, 2, 26, 26, 7) : ctx.rect(2, 2, 26, 26);
+    ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.save(); ctx.translate(7, 7); ctx.scale(16 / 24, 16 / 24);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    drawLucide(ctx, 'StickyNote'); ctx.restore();
+  } else if (type === 'arrow') {
+    const S = 16;
+    cv.width = S * R; cv.height = S * R; ctx.scale(R, R);
+    ctx.beginPath(); ctx.moveTo(5, 3); ctx.lineTo(11, 8); ctx.lineTo(5, 13);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 4.5; ctx.stroke();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4; ctx.stroke();
+  } else if (type === 'vertex') {
+    const S = 14;
+    cv.width = S * R; cv.height = S * R; ctx.scale(R, R);
+    ctx.beginPath(); ctx.arc(7, 7, 5, 0, Math.PI * 2); ctx.fillStyle = a || '#1f5eff'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+  } else return null;
+  return { width: cv.width, height: cv.height, data: ctx.getImageData(0, 0, cv.width, cv.height).data };
+}
+
+UBM.bindImages = (map) => {
+  map.on('styleimagemissing', (e) => {
+    if (!/^(pin|note|arrow|vertex)\|/.test(e.id) || map.hasImage(e.id)) return;
+    const img = makeImage(e.id);
+    if (img) map.addImage(e.id, img, { pixelRatio: 2 });
+  });
+};
+
+/* ---------- Conversión de elementos a GeoJSON ---------- */
+UBM.metrics = (f) => {
+  const g = f.geometry;
+  try {
+    if (g.type === 'LineString' || g.type === 'MultiLineString') return { length: turf.length(g, { units: 'meters' }) };
+    if (g.type === 'Polygon' || g.type === 'MultiPolygon') return { area: turf.area(g), perimeter: turf.length(turf.polygonToLine(g), { units: 'meters' }) };
+  } catch (e) { /* geometría degenerada */ }
+  return {};
+};
+
+UBM.toGeoJSON = (features, { hidden = new Set() } = {}) => {
+  const shapes = [], labels = [];
+  for (const f of features) {
+    if (!f.visible || hidden.has(f.kind) || hidden.has(`${f.kind}:${f.category}`)) continue;
+    const cat = UBM.cat(f.kind, f.category);
+    const color = f.color || cat.color;
+    const props = { id: f.id, kind: f.kind, category: f.category, name: f.name, color, dash: !!cat.dash };
+    if (f.kind === 'poi') props.icon = `pin|${cat.icon || 'MapPin'}|${color}`;
+    if (f.kind === 'note') props.icon = `note|${color}`;
+    if (f.kind === 'zone' || f.kind === 'radius') props.h = f.kind === 'zone' ? ({ roja: 60, amarilla: 40, verde: 25 }[f.category] || 30) : 15;
+    shapes.push({ type: 'Feature', id: f.id, properties: props, geometry: f.geometry });
+    if (f.kind === 'zone' || f.kind === 'radius') {
+      try {
+        const pt = turf.pointOnFeature(f.geometry);
+        labels.push({ type: 'Feature', properties: { id: f.id, name: f.name, color }, geometry: pt.geometry });
+      } catch (e) { /* ignorar */ }
+    }
+  }
+  return {
+    shapes: { type: 'FeatureCollection', features: shapes },
+    labels: { type: 'FeatureCollection', features: labels },
+  };
+};
+
+/* ---------- Capas propias (se re-agregan tras cada cambio de estilo) ---------- */
+const FONT = ['Noto Sans Regular'];
+const FONT_B = ['Noto Sans Bold'];
+const EMPTY = { type: 'FeatureCollection', features: [] };
+
+UBM.addOverlays = (map, opts = {}) => {
+  const st = map.getStyle();
+
+  // Fuente vectorial para edificios 3D y capa vial
+  if (!map.getSource('ubm-omt')) map.addSource('ubm-omt', { type: 'vector', url: 'https://tiles.openfreemap.org/planet' });
+  if (!map.getSource('ubm-dem')) {
+    map.addSource('ubm-dem', {
+      type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 15,
+      tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+      attribution: 'Relieve © Mapzen / AWS Terrain Tiles',
+    });
+  }
+  // Ocultar edificios 3D propios del estilo para no duplicar y mostrar nombres en español/locales
+  for (const l of st.layers) {
+    if (l.id.startsWith('ubm-')) continue;
+    if (l.type === 'fill-extrusion') map.setLayoutProperty(l.id, 'visibility', 'none');
+    if (l.type === 'symbol' && l.layout && l.layout['text-field'] && JSON.stringify(l.layout['text-field']).includes('name')) {
+      map.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:es'], ['get', 'name'], ['get', 'name:latin']]);
+    }
+  }
+
+  // Clasificación vial
+  const roadColor = ['match', ['get', 'class']];
+  const roadW = ['match', ['get', 'class']];
+  const widths = { motorway: 6, primary: 5, secondary: 4, tertiary: 3.2, minor: 2.2, service: 1.6, track: 1.6, path: 1.2 };
+  for (const rc of UBM.ROAD_CLASSES) {
+    roadColor.push(rc.match, rc.color);
+    roadW.push(rc.match, widths[rc.id]);
+  }
+  roadColor.push('#94a3b8'); roadW.push(1);
+  map.addLayer({
+    id: 'ubm-roads-casing', type: 'line', source: 'ubm-omt', 'source-layer': 'transportation', minzoom: 10,
+    filter: ['in', ['get', 'class'], ['literal', UBM.ROAD_CLASSES.flatMap((r) => r.match)]],
+    layout: { visibility: opts.roads ? 'visible' : 'none', 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#0b1424', 'line-opacity': .55, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, ['*', roadW, .6], 16, ['*', roadW, 2.1], 19, ['*', roadW, 4.2]] },
+  });
+  map.addLayer({
+    id: 'ubm-roads', type: 'line', source: 'ubm-omt', 'source-layer': 'transportation', minzoom: 10,
+    filter: ['in', ['get', 'class'], ['literal', UBM.ROAD_CLASSES.flatMap((r) => r.match)]],
+    layout: { visibility: opts.roads ? 'visible' : 'none', 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': roadColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, ['*', roadW, .4], 16, ['*', roadW, 1.5], 19, ['*', roadW, 3.2]] },
+  });
+  map.addLayer({
+    id: 'ubm-roads-label', type: 'symbol', source: 'ubm-omt', 'source-layer': 'transportation_name', minzoom: 14,
+    layout: {
+      visibility: opts.roads ? 'visible' : 'none', 'symbol-placement': 'line', 'text-field': ['get', 'name'],
+      'text-font': FONT_B, 'text-size': 11.5, 'text-max-angle': 30,
+    },
+    paint: { 'text-color': '#0b1424', 'text-halo-color': '#fff', 'text-halo-width': 1.8 },
+  });
+
+  // Edificios 3D
+  map.addLayer({
+    id: 'ubm-buildings-3d', type: 'fill-extrusion', source: 'ubm-omt', 'source-layer': 'building', minzoom: 13,
+    layout: { visibility: opts.is3d ? 'visible' : 'none' },
+    paint: {
+      'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#d9dee7', 20, '#b8c3d6', 60, '#8fa1c2', 150, '#6b80aa'],
+      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['coalesce', ['get', 'render_height'], 6]],
+      'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+      'fill-extrusion-opacity': .88,
+    },
+  });
+
+  // Elementos del proyecto
+  map.addSource('ubm', { type: 'geojson', data: opts.data?.shapes || EMPTY, promoteId: 'id' });
+  map.addSource('ubm-labels', { type: 'geojson', data: opts.data?.labels || EMPTY });
+  const isArea = ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]];
+  const isLine = ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]];
+
+  map.addLayer({
+    id: 'ubm-area-fill', type: 'fill', source: 'ubm', filter: isArea,
+    layout: { visibility: opts.is3d ? 'none' : 'visible' },
+    paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], .38, .24] },
+  });
+  map.addLayer({
+    id: 'ubm-area-3d', type: 'fill-extrusion', source: 'ubm', filter: isArea,
+    layout: { visibility: opts.is3d ? 'visible' : 'none' },
+    paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': .42 },
+  });
+  map.addLayer({
+    id: 'ubm-area-line', type: 'line', source: 'ubm', filter: isArea,
+    paint: {
+      'line-color': ['get', 'color'],
+      'line-width': ['case', ['boolean', ['feature-state', 'sel'], false], 4, 2.2],
+    },
+  });
+  map.addLayer({
+    id: 'ubm-radius-line', type: 'line', source: 'ubm', filter: ['all', isArea, ['==', ['get', 'kind'], 'radius']],
+    paint: { 'line-color': '#ffffff', 'line-width': 1.2, 'line-dasharray': [3, 3] },
+  });
+  map.addLayer({
+    id: 'ubm-line-casing', type: 'line', source: 'ubm', filter: isLine,
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-width': ['case', ['boolean', ['feature-state', 'sel'], false], 11, 8], 'line-opacity': .95 },
+  });
+  map.addLayer({
+    id: 'ubm-line', type: 'line', source: 'ubm', filter: ['all', isLine, ['!', ['get', 'dash']]],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['boolean', ['feature-state', 'sel'], false], 7, 5] },
+  });
+  map.addLayer({
+    id: 'ubm-line-dash', type: 'line', source: 'ubm', filter: ['all', isLine, ['get', 'dash']],
+    layout: { 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['boolean', ['feature-state', 'sel'], false], 7, 5], 'line-dasharray': [2, 1.2] },
+  });
+  map.addLayer({
+    id: 'ubm-line-arrows', type: 'symbol', source: 'ubm', filter: isLine, minzoom: 13,
+    layout: { 'symbol-placement': 'line', 'symbol-spacing': 90, 'icon-image': 'arrow|w', 'icon-size': .75, 'icon-allow-overlap': true, 'icon-rotation-alignment': 'map' },
+  });
+  map.addLayer({
+    id: 'ubm-line-label', type: 'symbol', source: 'ubm', filter: isLine, minzoom: 14,
+    layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': FONT_B, 'text-size': 12, 'text-offset': [0, -1.2], 'text-max-angle': 35, 'symbol-spacing': 400 },
+    paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#fff', 'text-halo-width': 2 },
+  });
+  map.addLayer({
+    id: 'ubm-area-label', type: 'symbol', source: 'ubm-labels', minzoom: 12,
+    layout: { 'text-field': ['get', 'name'], 'text-font': FONT_B, 'text-size': 13, 'text-max-width': 10, 'text-allow-overlap': false },
+    paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#fff', 'text-halo-width': 2.2 },
+  });
+  map.addLayer({
+    id: 'ubm-sel-halo', type: 'circle', source: 'ubm', filter: ['==', ['geometry-type'], 'Point'],
+    paint: {
+      'circle-radius': 20, 'circle-color': '#1f5eff', 'circle-translate': [0, -12], 'circle-stroke-color': '#1f5eff',
+      'circle-opacity': ['case', ['boolean', ['feature-state', 'sel'], false], .18, 0],
+      'circle-stroke-width': ['case', ['boolean', ['feature-state', 'sel'], false], 2, 0],
+    },
+  });
+  map.addLayer({
+    id: 'ubm-points', type: 'symbol', source: 'ubm', filter: ['==', ['geometry-type'], 'Point'],
+    layout: {
+      'icon-image': ['get', 'icon'], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, .6, 15, .95],
+      'text-field': ['step', ['zoom'], '', 15, ['get', 'name']], 'text-font': FONT_B, 'text-size': 11.5, 'text-anchor': 'top', 'text-offset': [0, .3], 'text-optional': true, 'text-max-width': 9,
+    },
+    paint: { 'text-color': '#0f172a', 'text-halo-color': '#fff', 'text-halo-width': 1.8 },
+  });
+};
+
+UBM.setData = (map, data) => {
+  map.getSource('ubm')?.setData(data.shapes);
+  map.getSource('ubm-labels')?.setData(data.labels);
+};
+
+UBM.set3D = (map, on, { terrain = true } = {}) => {
+  const vis = (id, v) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
+  vis('ubm-buildings-3d', on);
+  vis('ubm-area-3d', on);
+  vis('ubm-area-fill', !on);
+  try { map.setTerrain(on && terrain ? { source: 'ubm-dem', exaggeration: 1.25 } : null); } catch (e) { /* sin terreno */ }
+  try {
+    if (map.setSky) map.setSky(on ? { 'sky-color': '#9ec5ff', 'horizon-color': '#e6efff', 'fog-color': '#ffffff', 'sky-horizon-blend': .6, 'horizon-fog-blend': .4, 'fog-ground-blend': .3 } : {});
+  } catch (e) { /* sin cielo */ }
+};
+
+UBM.setRoads = (map, on) => {
+  for (const id of ['ubm-roads-casing', 'ubm-roads', 'ubm-roads-label']) map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+};
+
+/* Escala gráfica: metros por píxel a una latitud y zoom */
+UBM.metersPerPixel = (lat, zoom) => (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
