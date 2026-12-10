@@ -8,13 +8,9 @@ Aplicación web local (Node.js + PostgreSQL) para crear proyectos de sondeo y ma
 2. Doble clic en **`INICIAR_UBIMAP.bat`** (o en una terminal: `npm start`).
 3. Entra a <http://localhost:3000>.
 
-Al primer arranque se crean automáticamente la base de datos `ubimap`, sus tablas y el usuario administrador:
-
-| Usuario | Contraseña inicial |
-|---|---|
-| `admin@ubimap.local` | `Ubimap2026!` |
-
-Cámbiala desde **Cambiar contraseña** en el panel. Los demás usuarios los crea el administrador en **Usuarios**.
+Al primer arranque se crean automáticamente las tablas. No existen cuentas predeterminadas: para crear el
+primer administrador en una base vacía define `ADMIN_EMAIL` y `ADMIN_PASSWORD` en `.env` (o en Vercel) solo
+para ese arranque. Los demás usuarios los crea el administrador en **Usuarios**.
 
 ### Base de datos en la nube (Neon)
 
@@ -26,7 +22,7 @@ Si en `.env` defines `DATABASE_URL` (cadena de conexión de Neon), UBIMAP usa es
 2. En **Environment Variables** agrega:
    - `DATABASE_URL` → la cadena de conexión de Neon
    - `JWT_SECRET` → una clave larga y aleatoria
-   - `ADMIN_EMAIL` y `ADMIN_PASSWORD` → solo se usan si la base aún no tiene usuarios
+   - `ADMIN_EMAIL` y `ADMIN_PASSWORD` → opcional; solo se usan si la base no tiene ningún usuario
 3. **Deploy**. Cada `git push` a `main` vuelve a publicar automáticamente.
 
 El archivo `.env` nunca se sube al repositorio (está en `.gitignore`).

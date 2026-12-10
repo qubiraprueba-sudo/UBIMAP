@@ -94,15 +94,19 @@ async function doInit() {
   await pool.query(SCHEMA);
 
   const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM users');
-  if (rows[0].n === 0) {
-    const email = (process.env.ADMIN_EMAIL || 'admin@ubimap.local').toLowerCase();
-    const pass = process.env.ADMIN_PASSWORD || 'Ubimap2026!';
+  // Solo crea un administrador inicial si la base está vacía Y se definieron ADMIN_EMAIL / ADMIN_PASSWORD.
+  // No hay cuentas ni contraseñas predeterminadas en el código.
+  if (rows[0].n === 0 && process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+    const email = process.env.ADMIN_EMAIL.toLowerCase();
+    const pass = process.env.ADMIN_PASSWORD;
     const hash = await bcrypt.hash(pass, 10);
     await pool.query(
       "INSERT INTO users (name, email, password_hash, role) VALUES ($1,$2,$3,'admin')",
       ['Administrador', email, hash]
     );
-    console.log(`[db] Usuario administrador creado: ${email} (cambia la contraseña tras el primer ingreso)`);
+    console.log(`[db] Usuario administrador creado: ${email}`);
+  } else if (rows[0].n === 0) {
+    console.warn('[db] No hay usuarios. Define ADMIN_EMAIL y ADMIN_PASSWORD para crear el administrador inicial.');
   }
   console.log(`[db] Conectado a PostgreSQL ${label()}`);
 }
