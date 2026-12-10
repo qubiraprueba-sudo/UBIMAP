@@ -11,6 +11,7 @@ async function main() {
   icons();
   const cfg = JSON.parse(localStorage.getItem(`ubm-print-${PID}`) || 'null');
   const [me, project, all] = await Promise.all([API.get('/auth/me'), API.get(`/projects/${PID}`), API.get(`/projects/${PID}/features`), loadCustomCats()]);
+  await UBM.gInit(await API.get('/config').catch(() => ({})));
   const opts = cfg || {
     title: project.name, subtitle: project.location_name, paper: 'A4', orientation: 'landscape', legend: true, table: true, study: true,
     view: { center: [project.center_lng, project.center_lat], zoom: project.zoom, bearing: 0, pitch: 0 }, basemap: 'calles', hidden: [],

@@ -44,7 +44,9 @@ const RESERVED = new Set(['paradas', 'retorno', 'length_m', 'area_m2', 'perimete
 async function init() {
   icons();
   try {
-    [S.me, S.project, S.features] = await Promise.all([API.get('/auth/me'), API.get(`/projects/${PID}`), API.get(`/projects/${PID}/features`), loadCustomCats()]);
+    [S.me, S.project, S.features, , S.cfg] = await Promise.all([API.get('/auth/me'), API.get(`/projects/${PID}`), API.get(`/projects/${PID}/features`), loadCustomCats(), API.get('/config').catch(() => ({}))]);
+    await UBM.gInit(S.cfg);
+    if (UBM.BASEMAPS[S.basemap]?.needsKey && !UBM.G.roadmap || !UBM.BASEMAPS[S.basemap]) S.basemap = 'calles';
   } catch (e) {
     document.body.innerHTML = `<div class="empty" style="margin:auto"><h3>No se pudo abrir el proyecto</h3><p>${esc(e.message)}</p><a class="btn" href="/">Volver</a></div>`;
     return;
@@ -113,6 +115,7 @@ function buildMap() {
   map.on('draw.create', (e) => onDrawCreate(e.features[0]));
   renderBasemaps();
   v3Init();
+  envInit(map);
 }
 
 function onStyleLoad() {
@@ -127,6 +130,8 @@ function onStyleLoad() {
   if (!map.hasControl || !map.hasControl(S.draw)) map.addControl(S.draw);
   UBM.set3D(map, S.is3d, V3.cfg);
   svAddLayers(map);
+  envApply(map);
+  if (SV.open) svEnsureTiles(map);
   if (S.sel) map.setFeatureState({ source: 'ubm', id: S.sel }, { sel: true });
   S.styleReady = true;
 }
@@ -160,8 +165,11 @@ function drawStyles() {
 function renderBasemaps() {
   const box = $('#basemaps');
   box.innerHTML = Object.entries(UBM.BASEMAPS).map(([k, b]) =>
-    `<button data-b="${k}" class="${k === S.basemap ? 'on' : ''}"><span class="th" style="background-image:url('${b.thumb}')"></span>${b.name}</button>`).join('');
-  box.querySelectorAll('button').forEach((b) => b.onclick = () => setBasemap(b.dataset.b));
+    `<button data-b="${k}" class="${k === S.basemap ? 'on' : ''} ${b.needsKey && !UBM.G.roadmap ? 'locked' : ''}" title="${b.needsKey && !UBM.G.roadmap ? 'Requiere configurar la clave de Google Maps' : b.name}"><span class="th" style="background-image:url('${b.thumb}')">${b.needsKey && !UBM.G.roadmap ? '<i class="lk">🔒</i>' : ''}</span>${b.name}</button>`).join('');
+  box.querySelectorAll('button').forEach((b) => b.onclick = () => {
+    if (b.classList.contains('locked')) return toast('El mapa de Google necesita una clave de Google Maps (GOOGLE_MAPS_KEY) con “Map Tiles API” activada. Pídela al administrador.', 'info', 6000);
+    setBasemap(b.dataset.b);
+  });
 }
 function setBasemap(key) {
   if (key === S.basemap) return;

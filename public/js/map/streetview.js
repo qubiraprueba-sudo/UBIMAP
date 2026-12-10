@@ -6,6 +6,7 @@
    Imágenes de calle: Google Street View (vista incrustada).
    ========================================================= */
 const SV = {
+  prov: localStorage.getItem('ubm-svprov') || 'google', mly: null,
   open: false, pos: null, heading: 0, look: 0, dir: 1, step: 20,
   street: null, streets: [], biz: [], fetchedAt: null, loading: false,
   tab: 'biz', bizMode: 'street', wide: false, marker: null, selBiz: null, q: '',
@@ -33,6 +34,7 @@ class PegmanControl {
 
 function svStartDrag(e, map) {
   e.preventDefault();
+  if (!SV.cfg) SV.cfg = { ...(S.cfg || {}) };
   const sx = e.clientX, sy = e.clientY;
   let ghost = null, moved = false;
   svRoadsHint(map, true);
@@ -65,16 +67,81 @@ function svPickMode(map) {
   $('#svPickX').onclick = end;
   map.once('click', (e) => { if (!S.svPick) return; end(); svOpen([e.lngLat.lng, e.lngLat.lat]); });
 }
-/* Resalta en azul las calles mientras se arrastra (solo en mapas vectoriales) */
+/* Mientras se arrastra: calles en azul (Google) o recorridos fotografiados en verde (Mapillary) */
 function svRoadsHint(map, on) {
-  if (!map.getLayer('ubm-sv-cover')) {
-    const src = Object.keys(map.getStyle().sources || {}).find((k) => map.getStyle().sources[k].type === 'vector');
-    if (!src || !on) return;
-    try {
-      map.addLayer({ id: 'ubm-sv-cover', type: 'line', source: src, 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'minor', 'trunk', 'service']]], paint: { 'line-color': '#1a73e8', 'line-opacity': .55, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 18, 6] } });
-    } catch { return; }
+  const mly = SV.prov === 'mly' && SV.cfg?.mapillaryToken;
+  if (on) {
+    if (mly && !map.getSource('ubm-mly')) {
+      map.addSource('ubm-mly', { type: 'vector', tiles: [`https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=${SV.cfg.mapillaryToken}`], minzoom: 6, maxzoom: 14 });
+      map.addLayer({ id: 'ubm-mly-seq', type: 'line', source: 'ubm-mly', 'source-layer': 'sequence', paint: { 'line-color': '#05cb63', 'line-opacity': .8, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 18, 5] } });
+    }
+    if (!mly && !map.getLayer('ubm-sv-cover')) {
+      svEnsureTiles(map);
+      map.addLayer({ id: 'ubm-sv-cover', type: 'line', source: 'ubm-sv-omt', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'minor', 'trunk', 'service']]], paint: { 'line-color': '#1a73e8', 'line-opacity': .55, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 18, 6] } });
+    }
   }
-  map.setLayoutProperty('ubm-sv-cover', 'visibility', on ? 'visible' : 'none');
+  if (map.getLayer('ubm-sv-cover')) map.setLayoutProperty('ubm-sv-cover', 'visibility', on && !mly ? 'visible' : 'none');
+  if (map.getLayer('ubm-mly-seq')) map.setLayoutProperty('ubm-mly-seq', 'visibility', (on || SV.open) && mly ? 'visible' : 'none');
+}
+
+/* ---------------- Mapillary (fotos de calle de la comunidad, sincronizadas) ---------------- */
+function svLoadAsset(tag, attrs) {
+  return new Promise((ok, fail) => { const e = document.createElement(tag); Object.assign(e, attrs); e.onload = ok; e.onerror = fail; document.head.appendChild(e); });
+}
+async function svMlyLib() {
+  if (window.mapillary) return;
+  await Promise.all([
+    svLoadAsset('link', { rel: 'stylesheet', href: 'https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css' }),
+    svLoadAsset('script', { src: 'https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js' }),
+  ]);
+}
+/* Busca la foto más cercana, prefiriendo las que miran hacia donde mira el hombrecito */
+async function svMlyNearest(pos, heading) {
+  const T = SV.cfg.mapillaryToken;
+  for (const r of [0.0005, 0.0015]) {
+    const bbox = [pos[0] - r, pos[1] - r, pos[0] + r, pos[1] + r].map((v) => v.toFixed(6)).join(',');
+    const j = await (await fetch(`https://graph.mapillary.com/images?access_token=${T}&fields=id,computed_geometry,geometry,computed_compass_angle,compass_angle,captured_at&bbox=${bbox}&limit=200`)).json();
+    const list = (j.data || []).map((im) => {
+      const c = (im.computed_geometry || im.geometry).coordinates;
+      const ang = im.computed_compass_angle ?? im.compass_angle ?? heading;
+      return { id: im.id, c, score: svm(pos, c) + Math.abs(svNorm(ang - heading)) / 6 };
+    });
+    if (list.length) return list.sort((a, b) => a.score - b.score)[0];
+  }
+  return null;
+}
+async function svMlyGo() {
+  const box = $('#svMly'); if (!box) return;
+  const tok = (SV.mlyReq = (SV.mlyReq || 0) + 1);
+  let im;
+  try { await svMlyLib(); im = await svMlyNearest(SV.pos, SV.heading); } catch { $('#svMlyMsg').textContent = 'No se pudo conectar con Mapillary.'; $('#svMlyMsg').classList.remove('hidden'); return; }
+  if (tok !== SV.mlyReq || !$('#svMly')) return;
+  $('#svMlyMsg').classList.toggle('hidden', !!im);
+  if (!im) { $('#svMlyMsg').textContent = 'No hay fotos de Mapillary aquí. Las calles fotografiadas se ven en verde en el mapa.'; return; }
+  SV.own = Date.now();
+  if (!SV.mly) {
+    SV.mly = new mapillary.Viewer({ accessToken: SV.cfg.mapillaryToken, container: box, imageId: im.id, component: { cover: false } });
+    SV.mly.on('image', (e) => {
+      const ll = e.image.lngLat, pos = [ll.lng, ll.lat];
+      if (Date.now() - (SV.own || 0) < 2500) { SV.pos = pos; svMarker(); return; }
+      svFollow(pos);
+    });
+    SV.mly.on('bearing', (e) => {
+      if (Date.now() - (SV.own || 0) < 2500) return;
+      SV.heading = e.bearing;
+      if (SV.street) SV.look = Math.round(svNorm(e.bearing - svStreetBearing()));
+      svMarker(); svLooks(); $('#svHead').textContent = svHeadTxt();
+    });
+  } else SV.mly.moveTo(im.id).catch(() => {});
+}
+function svSetProv(p) {
+  if (p === 'mly' && !SV.cfg?.mapillaryToken) {
+    toast('Mapillary necesita un token gratuito (MAPILLARY_TOKEN). Créalo en mapillary.com/dashboard/developers y pídele al administrador que lo configure.', 'info', 7000);
+    return;
+  }
+  SV.prov = p; localStorage.setItem('ubm-svprov', p);
+  SV.mly?.remove(); SV.mly = null; SV.g = null;
+  svPanel(); svRoadsHint(S.map, false); svUpdate();
 }
 
 /* ---------------- Capas propias del modo calle ---------------- */
@@ -101,8 +168,9 @@ function svRefreshLayer() { S.map.getSource('ubm-sv')?.setData(svData()); }
 /* Visor oficial de Google (con clave): avisa cada paso y giro para mover el hombrecito.
    Sin clave se usa la vista incrustada, que no permite sincronizar. */
 async function svConfig() {
-  if (SV.cfg) return SV.cfg;
-  try { SV.cfg = await API.get('/config'); } catch { SV.cfg = {}; }
+  if (SV.cfgDone) return SV.cfg;
+  SV.cfgDone = true;
+  SV.cfg = { ...(S.cfg || await API.get('/config').catch(() => ({}))) };
   if (SV.cfg.gmapsKey) {
     try {
       await new Promise((ok, fail) => {
@@ -177,7 +245,9 @@ async function svOpen(pos, lookAt) {
   SV.open = true; SV.pos = pos; SV.selBiz = null;
   if (lookAt) SV.lookTarget = lookAt;
   await svConfig();
+  if (SV.prov === 'mly' && !SV.cfg.mapillaryToken) SV.prov = 'google';
   svPanel();
+  svRoadsHint(S.map, false);
   document.querySelector('.map-wrap').classList.add('sv-open');
   document.querySelector('.map-wrap').classList.toggle('sv-wide', SV.wide);
   setTimeout(() => { S.map.resize(); S.map.easeTo({ center: pos, zoom: Math.max(S.map.getZoom(), 17.5), duration: 600 }); }, 30);
@@ -188,6 +258,8 @@ async function svOpen(pos, lookAt) {
 }
 function svClose() {
   SV.open = false; SV.street = null; SV.selBiz = null; SV.g = null;
+  SV.mly?.remove(); SV.mly = null;
+  if (S.map.getLayer('ubm-mly-seq')) S.map.setLayoutProperty('ubm-mly-seq', 'visibility', 'none');
   SV.marker?.remove(); SV.marker = null;
   $('#sv')?.remove();
   document.querySelector('.map-wrap').classList.remove('sv-open', 'sv-wide');
@@ -438,6 +510,7 @@ function svFrame() {
   const [lng, lat] = SV.pos;
   const hd = ((SV.heading % 360) + 360) % 360;
   $('#svExt').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}&heading=${Math.round(hd)}`;
+  if (SV.prov === 'mly') return svMlyGo();
   if (SV.cfg?.live) {
     if (!SV.g) return svCreatePano();
     SV.own = Date.now();
@@ -480,13 +553,14 @@ function svPanel() {
     <div class="sv-head">
       <span class="sv-hic">${PEGMAN}</span>
       <div class="sv-ttl"><b id="svStreet">Cargando…</b><span id="svSub"></span></div>
+      <div class="sv-prov" title="Fuente de las imágenes de calle"><button data-prov="google" class="${SV.prov === 'google' ? 'on' : ''}">Google</button><button data-prov="mly" class="${SV.prov === 'mly' ? 'on' : ''}">Mapillary${SV.cfg?.mapillaryToken ? '' : ' 🔒'}</button></div>
       <button class="v3-ic sv-l" id="svPrev" title="Calle anterior"><i data-lucide="chevron-left"></i></button>
       <button class="v3-ic sv-l" id="svNext" title="Calle siguiente"><i data-lucide="chevron-right"></i></button>
       <a class="v3-ic sv-l" id="svExt" target="_blank" rel="noopener" title="Abrir en Google Maps"><i data-lucide="external-link"></i></a>
       <button class="v3-ic sv-l" id="svWide" title="Agrandar / achicar panel"><i data-lucide="${SV.wide ? 'minimize-2' : 'maximize-2'}"></i></button>
       <button class="v3-ic sv-l" id="svX" title="Cerrar vista de calle (Esc)"><i data-lucide="x"></i></button>
     </div>
-    <div class="sv-view">${SV.cfg?.live ? '<div id="svPano"></div><div id="svNoPano" class="sv-nopano hidden">No hay imágenes de calle en este punto. Arrastra el hombrecito a una calle cercana.</div>' : '<iframe id="svFrame" title="Vista de calle" allow="accelerometer; gyroscope; fullscreen" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe><div class="sv-sync">Vista básica: los pasos que des <b>dentro</b> de la imagen no mueven el hombrecito. Usa los botones de abajo o las flechas ↑ ↓ ← →.</div>'}</div>
+    <div class="sv-view">${SV.prov === 'mly' ? '<div id="svMly"></div><div id="svMlyMsg" class="sv-nopano hidden"></div>' : SV.cfg?.live ? '<div id="svPano"></div><div id="svNoPano" class="sv-nopano hidden">No hay imágenes de calle en este punto. Arrastra el hombrecito a una calle cercana.</div>' : '<iframe id="svFrame" title="Vista de calle" allow="accelerometer; gyroscope; fullscreen" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe><div class="sv-sync">Vista básica: los pasos que des <b>dentro</b> de la imagen no mueven el hombrecito. Usa los botones de abajo o las flechas ↑ ↓ ← →.</div>'}</div>
     <div class="sv-nav">
       <button class="btn btn-sm" id="svBack" title="Retroceder (↓ o S)"><i data-lucide="arrow-down"></i> Atrás</button>
       <div class="sv-looks">
@@ -511,6 +585,7 @@ function svPanel() {
     <div class="sv-list" id="svList"></div>`;
   icons(el);
   el.querySelector('#svX').onclick = svClose;
+  el.querySelectorAll('[data-prov]').forEach((b) => b.onclick = () => { if (b.dataset.prov !== SV.prov) svSetProv(b.dataset.prov); });
   el.querySelector('#svWide').onclick = () => { SV.wide = !SV.wide; document.querySelector('.map-wrap').classList.toggle('sv-wide', SV.wide); el.querySelector('#svWide').innerHTML = `<i data-lucide="${SV.wide ? 'minimize-2' : 'maximize-2'}"></i>`; icons(el); setTimeout(() => S.map.resize(), 260); };
   el.querySelector('#svFwd').onclick = () => svWalk(1);
   el.querySelector('#svBack').onclick = () => svWalk(-1);

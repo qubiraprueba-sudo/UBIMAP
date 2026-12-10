@@ -50,7 +50,11 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 .hint .btn:not(.btn-primary) { background: var(--navy-3); border-color: var(--navy-3); color: #fff; }
 .hint select { height: 30px; border-radius: 6px; border: 1px solid var(--navy-3); background: var(--navy-2); color: #fff; font: 12px var(--font); padding: 0 6px; }
 
-.basemaps { position: absolute; left: 12px; bottom: 30px; display: flex; gap: 6px; padding: 6px; background: #fff; border-radius: 12px; box-shadow: var(--shadow); z-index: 4; }
+.basemaps { position: absolute; left: 12px; bottom: 30px; display: flex; gap: 6px; padding: 6px; background: #fff; border-radius: 12px; box-shadow: var(--shadow); z-index: 4; max-width: calc(100% - 190px); overflow-x: auto; scrollbar-width: thin; }
+.basemaps button { flex-shrink: 0; }
+.basemaps .th { position: relative; }
+.basemaps button.locked { opacity: .6; }
+.basemaps .lk { position: absolute; right: 2px; bottom: 1px; font-style: normal; font-size: 11px; }
 .basemaps button { width: 60px; border: 0; background: none; padding: 0; cursor: pointer; font: 600 10.5px var(--font); color: var(--text-2); display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .basemaps .th { width: 56px; height: 42px; border-radius: 7px; background: #dde3ec center/cover; border: 2px solid transparent; }
 .basemaps button.on .th { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(31, 94, 255, .2); }
@@ -257,3 +261,51 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 .sv-nopano { position: absolute; left: 12px; right: 12px; top: 12px; background: rgba(11, 20, 36, .88); color: #fff; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; z-index: 2; }
 .sv-nopano.hidden { display: none; }
 .sv-sync { position: absolute; left: 8px; bottom: 8px; right: 140px; background: rgba(11, 20, 36, .78); color: #e5ebf5; font-size: 11px; padding: 5px 8px; border-radius: 6px; pointer-events: none; line-height: 1.35; }
+
+/* ---------- Capas de entorno y clima ---------- */
+.env-pop { position: absolute; top: 12px; right: 58px; width: 340px; max-height: calc(100% - 90px); overflow: auto; background: #fff; border-radius: 12px; box-shadow: var(--shadow-lg); z-index: 7; font-size: 12.5px; }
+.env-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: #fff; z-index: 1; }
+.env-head > svg { width: 17px; height: 17px; color: var(--primary); }
+.env-head b { flex: 1; font-size: 13.5px; }
+.env-head .v3-ic { background: #eef2f7; color: var(--text); }
+.env-body { padding: 4px 0 8px; }
+.env-grp { text-transform: uppercase; letter-spacing: .05em; font-size: 10.5px; font-weight: 700; color: var(--text-3); padding: 10px 14px 4px; }
+.env-ov { padding: 4px 14px; }
+.env-ov.on { background: #f5f8ff; }
+.env-row { display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 4px 0; }
+.env-row > svg { width: 18px; height: 18px; color: var(--text-2); flex-shrink: 0; }
+.env-ov.on .env-row > svg { color: var(--primary); }
+.env-row div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.env-row span { color: var(--text-3); font-size: 11.5px; line-height: 1.35; }
+.env-row input { width: 18px; height: 18px; accent-color: var(--primary); flex-shrink: 0; }
+.env-op { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 11px; padding: 0 0 6px 28px; }
+.env-op input { flex: 1; accent-color: var(--primary); }
+.env-foot { color: var(--text-3); font-size: 11px; padding: 8px 14px 4px; margin: 0; line-height: 1.45; }
+.wx-now { display: flex; align-items: center; gap: 14px; padding: 12px 16px 6px; }
+.wx-ic { width: 46px; height: 46px; color: #f59e0b; flex-shrink: 0; }
+.wx-now div { display: flex; align-items: center; gap: 12px; }
+.wx-t { font-size: 40px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+.wx-now span { color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.wx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 14px; }
+.wx-grid div { display: grid; grid-template-columns: 18px 1fr; grid-template-rows: auto auto; column-gap: 6px; background: #f6f8fb; border-radius: 8px; padding: 6px 8px; }
+.wx-grid svg { width: 15px; height: 15px; color: var(--text-3); grid-row: 1 / 3; align-self: center; }
+.wx-grid span { color: var(--text-3); font-size: 10.5px; }
+.wx-grid b { font-size: 12.5px; }
+.wx-tips { padding: 4px 14px; display: grid; gap: 5px; }
+.wx-tips div { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border-radius: 8px; background: #f1f5f9; color: var(--text-2); font-size: 11.5px; line-height: 1.4; }
+.wx-tips div.warn { background: #fff7ed; color: #9a3412; }
+.wx-tips div.ok { background: #ecfdf5; color: #065f46; }
+.wx-tips svg { width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; }
+.wx-hours { display: flex; gap: 4px; overflow-x: auto; padding: 2px 14px 6px; }
+.wx-hours div { flex: 0 0 48px; display: flex; flex-direction: column; align-items: center; gap: 3px; background: #f6f8fb; border-radius: 8px; padding: 6px 0; font-size: 11px; }
+.wx-hours span { color: var(--text-3); }
+.wx-hours svg { width: 17px; height: 17px; color: var(--text-2); }
+.wx-hours small { color: #2563eb; font-weight: 600; }
+.wx-day { display: grid; grid-template-columns: 1fr 22px 80px 76px; align-items: center; gap: 6px; padding: 6px 14px; border-bottom: 1px solid #f0f2f6; text-transform: capitalize; }
+.wx-day svg { width: 18px; height: 18px; color: var(--text-2); }
+.wx-day small { color: #2563eb; text-transform: none; }
+.wx-day b { text-align: right; }
+.sv-prov { display: flex; background: rgba(255, 255, 255, .08); border-radius: 7px; padding: 2px; flex-shrink: 0; }
+.sv-prov button { border: 0; background: none; color: #c4d1e6; font: 600 11px var(--font); padding: 5px 8px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+.sv-prov button.on { background: #fff; color: var(--navy); }
+#svMly { position: absolute; inset: 0; }

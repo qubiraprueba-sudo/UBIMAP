@@ -77,11 +77,52 @@ UBM.BASEMAPS = {
       [[`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`], [`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`]]),
     thumb: `${ESRI}/World_Imagery/MapServer/tile/14/8546/4652`,
   },
+  google: {
+    name: 'Google', needsKey: 'google',
+    style: () => UBM.G.roadmap ? rasterStyle([UBM.gTiles('roadmap')], 'Datos del mapa ©' + new Date().getFullYear() + ' Google', 22) : rasterStyle(['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], '© OpenStreetMap', 19),
+    thumb: '/img/google-thumb.svg',
+  },
+  google_hyb: {
+    name: 'Google Sat.', needsKey: 'google',
+    style: () => UBM.G.hybrid ? rasterStyle([UBM.gTiles('hybrid')], 'Imágenes ©' + new Date().getFullYear() + ' Google', 22) : rasterStyle([`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`], 'Imágenes © Esri', 19),
+    thumb: '/img/google-sat-thumb.svg',
+  },
+  esri: {
+    name: 'Esri calles',
+    style: () => rasterStyle([`${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`], 'Mapa © Esri, HERE, Garmin, © OpenStreetMap', 19),
+    thumb: `${ESRI}/World_Street_Map/MapServer/tile/14/8546/4652`,
+  },
+  topo: {
+    name: 'Topográfico',
+    style: () => rasterStyle([`${ESRI}/World_Topo_Map/MapServer/tile/{z}/{y}/{x}`], 'Mapa © Esri, HERE, Garmin, USGS, © OpenStreetMap', 19),
+    thumb: `${ESRI}/World_Topo_Map/MapServer/tile/14/8546/4652`,
+  },
   osm: {
     name: 'OSM',
     style: () => rasterStyle(['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], '© colaboradores de OpenStreetMap', 19),
     thumb: 'https://tile.openstreetmap.org/14/4652/8546.png',
   },
+};
+/* Google Map Tiles API (oficial). Requiere GOOGLE_MAPS_KEY con "Map Tiles API" habilitada. */
+UBM.G = { key: null };
+UBM.gTiles = (t) => `https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${UBM.G[t]}&key=${UBM.G.key}`;
+UBM.gInit = async (cfg) => {
+  if (!cfg?.gmapsKey) return false;
+  UBM.G.key = cfg.gmapsKey;
+  const bodies = { roadmap: { mapType: 'roadmap', language: 'es-419', region: 'PE', scale: 'scaleFactor2x', highDpi: true }, hybrid: { mapType: 'satellite', language: 'es-419', region: 'PE', layerTypes: ['layerRoadmap'] } };
+  const cache = JSON.parse(localStorage.getItem('ubm-gsess') || '{}');
+  await Promise.all(Object.entries(bodies).map(async ([t, body]) => {
+    const c = cache[t];
+    if (c && c.key === cfg.gmapsKey && c.expiry * 1000 > Date.now() + 864e5) { UBM.G[t] = c.session; return; }
+    try {
+      const r = await fetch(`https://tile.googleapis.com/v1/createSession?key=${encodeURIComponent(cfg.gmapsKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!r.ok) return;
+      const j = await r.json();
+      UBM.G[t] = j.session; cache[t] = { session: j.session, expiry: Number(j.expiry), key: cfg.gmapsKey };
+    } catch { /* sin conexión */ }
+  }));
+  localStorage.setItem('ubm-gsess', JSON.stringify(cache));
+  return !!UBM.G.roadmap;
 };
 UBM.resolveStyle = (key) => {
   const b = UBM.BASEMAPS[key] || UBM.BASEMAPS.calles;

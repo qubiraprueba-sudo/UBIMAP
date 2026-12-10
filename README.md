@@ -57,6 +57,10 @@ Además:
 - **Entorno de un punto**: puntos cercanos, competencia más cercana, Street View y "Cómo llegar".
 - **Importar clientes (CSV de Excel)**: con coordenadas o ubicando automáticamente por dirección.
 - **Vista de calle (hombrecito)**: arrastra el hombrecito amarillo (bajo los controles del mapa) a una calle. Se abre un panel lateral con la imagen de la calle; avanza/retrocede por la calle (↑ ↓), mira las fachadas izquierda/derecha, gira (← →), recorre las calles cercanas una por una y ve los negocios de la calle o alrededor (OpenStreetMap + puntos del proyecto) para agregarlos al proyecto o usar "Marcar aquí". Con `GOOGLE_MAPS_KEY` (opcional) los pasos dados dentro de la imagen también mueven el hombrecito en el mapa.
+- **Clima en tiempo real** (botón con la temperatura): condiciones actuales, sensación, viento, UV, calidad del aire, pronóstico por horas y 4 días, y recomendaciones para el trabajo de campo (Open-Meteo).
+- **Capas**: nubes en vivo (satélite GOES-16, NASA/NOAA, cada 10 min), radar de lluvia (RainViewer), lluvia del último día (NASA IMERG), satélite NASA de ayer (VIIRS), luces nocturnas (actividad urbana) y sismos de los últimos 7 días (USGS), con opacidad ajustable.
+- **Mapas base extra**: Esri calles y Topográfico; Google y Google satélite con `GOOGLE_MAPS_KEY` (Map Tiles API).
+- **Mapillary** en la vista de calle con `MAPILLARY_TOKEN` (gratis): fotos de la comunidad, sincronizadas con el hombrecito.
 - **Rotación en 2D**: dial, botones, deslizador y teclas Q/E.
 - **Vista 3D**: panel con ejes X/Y/Z (planta, frente, lateral, isométrica), rotación e inclinación libres, órbita automática, relieve exagerable, altura de edificios y zonas, sombreado y dirección del sol. Clic derecho + arrastrar para rotar; teclas Q/E girar y W/S inclinar.
 - **Vías**: clasifica por color avenidas, vías expresas, colectoras, calles, trochas y peatonales.
