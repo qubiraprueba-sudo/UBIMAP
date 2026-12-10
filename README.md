@@ -41,6 +41,8 @@ El archivo `.env` nunca se sube al repositorio (está en `.gitignore`).
 | Punto | `P` | Negocios, viviendas, competencia, colegios, salud, bancos, etc. (dirección automática) |
 | Ruta | `R` | Ruta manual (recorrido, reparto, evacuación, peligrosa…) |
 | Ruta auto | `A` | Ruta calculada por las vías (auto, a pie, bicicleta) con distancia y tiempo |
+| Reparto | `D` | Ruta de reparto optimizada: origen + hasta 99 paradas (clic o puntos del proyecto), orden óptimo, hoja de ruta, navegación en Google Maps |
+| Alcance | `T` | Áreas alcanzables en 5/10/15/20/30 min (auto, a pie, bici) — aproximado |
 | Zona | `Z` | Zonas roja / amarilla / verde, comercial, residencial, industrial… |
 | Radio | `C` | Área de influencia o cobertura con radio en metros |
 | Nota | `N` | Notas de campo |
@@ -49,6 +51,11 @@ El archivo `.env` nunca se sube al repositorio (está en `.gitignore`).
 
 Además:
 
+- **Sectorizar zona**: divide una zona en cuadrícula o hexágonos para asignar equipos (cuenta puntos por sector).
+- **Corredor de ruta**: zona a X metros de una ruta/avenida para estudiar sus negocios.
+- **Calor**: mapa de calor de la densidad de puntos.
+- **Entorno de un punto**: puntos cercanos, competencia más cercana, Street View y "Cómo llegar".
+- **Importar clientes (CSV de Excel)**: con coordenadas o ubicando automáticamente por dirección.
 - **Vías**: clasifica por color avenidas, vías expresas, colectoras, calles, trochas y peatonales.
 - **3D**: edificios en 3D, relieve del terreno y zonas extruidas.
 - **Mapas base**: calles, claro, oscuro, satélite, híbrido y OSM.

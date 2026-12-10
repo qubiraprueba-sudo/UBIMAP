@@ -95,7 +95,7 @@ async function main() {
       const cat = UBM.cat(f.kind, f.category), mm = UBM.metrics(f), p = f.properties || {};
       const pos = f.geometry.type === 'Point' ? f.geometry.coordinates : turf.centroid(f.geometry).geometry.coordinates;
       const medida = mm.length ? fmtDist(mm.length) : mm.area ? fmtArea(mm.area) : '—';
-      const info = [p.direccion, p.rubro, p.estado, p.nivel && `Nivel ${p.nivel}`, p.modo, p.radio_m && `R=${p.radio_m} m`].filter(Boolean).join(' · ');
+      const info = [p.direccion, p.rubro, p.estado, p.nivel && `Nivel ${p.nivel}`, p.modo, p.radio_m && `R=${p.radio_m} m`, Array.isArray(p.paradas) && `${p.paradas.length - 1} paradas`, p.duration_s && `${Math.round(p.duration_s / 60)} min`, p.minutos && `${p.minutos} min`].filter(Boolean).join(' · ');
       return `<tr><td>${i + 1}</td><td><b>${esc(f.name)}</b></td><td>${UBM.KIND_LABEL[f.kind].replace(/s$/, '')}</td><td><span style="display:inline-block;width:2.5mm;height:2.5mm;border-radius:.6mm;background:${f.color};margin-right:1.2mm;vertical-align:-.3mm"></span>${esc(cat.name)}</td><td>${medida}</td><td>${esc(info)}</td><td class="mono" style="font-size:7pt">${pos[1].toFixed(5)}, ${pos[0].toFixed(5)}</td><td>${esc((f.description || '').slice(0, 140))}</td></tr>`;
     });
     // Paginación aproximada según la altura de la hoja
@@ -141,7 +141,7 @@ async function main() {
   });
   UBM.bindImages(map);
   map.on('style.load', () => {
-    UBM.addOverlays(map, { is3d: opts.is3d, roads: opts.roads, data: UBM.toGeoJSON(feats) });
+    UBM.addOverlays(map, { is3d: opts.is3d, roads: opts.roads, heat: opts.heat, data: UBM.toGeoJSON(feats) });
     UBM.set3D(map, !!opts.is3d);
   });
   setStatus('Cargando mapa base y capas…');

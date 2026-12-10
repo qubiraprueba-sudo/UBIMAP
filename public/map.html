@@ -26,6 +26,7 @@
     <div class="tb-actions">
       <div class="saving" id="saving"><span class="spinner"></span>Guardando…</div>
       <button class="btn btn-sm" id="btnRoads" title="Clasificación de vías (avenidas, calles, trochas)"><i data-lucide="waypoints"></i> Vías</button>
+      <button class="btn btn-sm" id="btnHeat" title="Mapa de calor: densidad de puntos"><i data-lucide="flame"></i> Calor</button>
       <button class="btn btn-sm" id="btn3d" title="Vista 3D con edificios y relieve"><i data-lucide="box"></i> 3D</button>
       <button class="btn btn-sm" id="btnPrint"><i data-lucide="printer"></i> Imprimir</button>
       <div class="avatar sm" id="meAvatar" title=""></div>
@@ -40,8 +41,10 @@
       <button data-tool="poi" title="Marcar punto: negocio, casa, etc. (P)"><i data-lucide="map-pin-plus"></i><span>Punto</span></button>
       <button data-tool="route" title="Trazar ruta manual (R)"><i data-lucide="spline"></i><span>Ruta</span></button>
       <button data-tool="route_auto" title="Ruta automática por vías (A)"><i data-lucide="navigation"></i><span>Ruta auto</span></button>
+      <button data-tool="delivery" title="Ruta de reparto optimizada (D)"><i data-lucide="truck"></i><span>Reparto</span></button>
       <button data-tool="zone" title="Dibujar zona (Z)"><i data-lucide="pentagon"></i><span>Zona</span></button>
       <button data-tool="radius" title="Radio de influencia (C)"><i data-lucide="circle-dot"></i><span>Radio</span></button>
+      <button data-tool="reach" title="Alcance por tiempo: hasta dónde llego en X minutos (T)"><i data-lucide="timer"></i><span>Alcance</span></button>
       <button data-tool="note" title="Nota de campo (N)"><i data-lucide="sticky-note"></i><span>Nota</span></button>
       <div class="sep"></div>
       <button data-tool="measure_line" title="Medir distancia (M)"><i data-lucide="ruler"></i><span>Distancia</span></button>
@@ -87,5 +90,6 @@
   <script src="/js/map/core.js"></script>
   <script src="/js/map/analysis.js"></script>
   <script src="/js/map/editor.js"></script>
+  <script src="/js/map/tools.js"></script>
 </body>
 </html>

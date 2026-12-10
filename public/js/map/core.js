@@ -33,11 +33,15 @@ UBM.CATS = {
     { id: 'residencial', name: 'Zona residencial', color: '#0ea5e9' },
     { id: 'industrial', name: 'Zona industrial', color: '#64748b' },
     { id: 'estudio', name: 'Área de estudio', color: '#1f5eff' },
+    { id: 'alcance', name: 'Alcance por tiempo', color: '#0d9488' },
+    { id: 'sector', name: 'Sector de trabajo', color: '#4f46e5' },
+    { id: 'reparto', name: 'Zona de reparto', color: '#0891b2' },
     { id: 'otra', name: 'Otra zona', color: '#db2777' },
   ],
   route: [
     { id: 'recorrido', name: 'Ruta de recorrido', color: '#1f5eff' },
     { id: 'reparto', name: 'Ruta de reparto', color: '#0d9488' },
+    { id: 'cobranza', name: 'Ruta de cobranza / visitas', color: '#9333ea' },
     { id: 'acceso', name: 'Vía de acceso', color: '#f59e0b' },
     { id: 'alternativa', name: 'Ruta alternativa', color: '#7c3aed', dash: true },
     { id: 'evacuacion', name: 'Ruta de evacuación', color: '#16a34a', dash: true },
@@ -176,7 +180,7 @@ UBM.metrics = (f) => {
 };
 
 UBM.toGeoJSON = (features, { hidden = new Set() } = {}) => {
-  const shapes = [], labels = [];
+  const shapes = [], labels = [], stops = [];
   for (const f of features) {
     if (!f.visible || hidden.has(f.kind) || hidden.has(`${f.kind}:${f.category}`)) continue;
     const cat = UBM.cat(f.kind, f.category);
@@ -186,6 +190,11 @@ UBM.toGeoJSON = (features, { hidden = new Set() } = {}) => {
     if (f.kind === 'note') props.icon = `note|${color}`;
     if (f.kind === 'zone' || f.kind === 'radius') props.h = f.kind === 'zone' ? ({ roja: 60, amarilla: 40, verde: 25 }[f.category] || 30) : 15;
     shapes.push({ type: 'Feature', id: f.id, properties: props, geometry: f.geometry });
+    if (Array.isArray(f.properties?.paradas)) {
+      for (const s of f.properties.paradas) {
+        stops.push({ type: 'Feature', properties: { id: f.id, n: s.n === 0 ? 'A' : String(s.n), origin: s.n === 0, color }, geometry: { type: 'Point', coordinates: [s.lng, s.lat] } });
+      }
+    }
     if (f.kind === 'zone' || f.kind === 'radius') {
       try {
         const pt = turf.pointOnFeature(f.geometry);
@@ -196,6 +205,7 @@ UBM.toGeoJSON = (features, { hidden = new Set() } = {}) => {
   return {
     shapes: { type: 'FeatureCollection', features: shapes },
     labels: { type: 'FeatureCollection', features: labels },
+    stops: { type: 'FeatureCollection', features: stops },
   };
 };
 
@@ -270,6 +280,7 @@ UBM.addOverlays = (map, opts = {}) => {
   // Elementos del proyecto
   map.addSource('ubm', { type: 'geojson', data: opts.data?.shapes || EMPTY, promoteId: 'id' });
   map.addSource('ubm-labels', { type: 'geojson', data: opts.data?.labels || EMPTY });
+  map.addSource('ubm-stops', { type: 'geojson', data: opts.data?.stops || EMPTY });
   const isArea = ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]];
   const isLine = ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]];
 
@@ -323,6 +334,28 @@ UBM.addOverlays = (map, opts = {}) => {
     layout: { 'text-field': ['get', 'name'], 'text-font': FONT_B, 'text-size': 13, 'text-max-width': 10, 'text-allow-overlap': false },
     paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#fff', 'text-halo-width': 2.2 },
   });
+  // Mapa de calor de puntos (densidad de negocios / clientes)
+  map.addLayer({
+    id: 'ubm-heat', type: 'heatmap', source: 'ubm', filter: ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'kind'], 'poi']],
+    layout: { visibility: opts.heat ? 'visible' : 'none' },
+    paint: {
+      'heatmap-weight': 1,
+      'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 10, .8, 17, 2.2],
+      'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 10, 14, 15, 32, 18, 60],
+      'heatmap-opacity': .78,
+      'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(37,99,235,0)', .15, '#3b82f6', .35, '#22d3ee', .55, '#a3e635', .75, '#facc15', .9, '#f97316', 1, '#dc2626'],
+    },
+  });
+  // Paradas numeradas de rutas de reparto
+  map.addLayer({
+    id: 'ubm-stop-circle', type: 'circle', source: 'ubm-stops',
+    paint: { 'circle-radius': ['case', ['get', 'origin'], 12, 10], 'circle-color': ['case', ['get', 'origin'], '#0b1424', ['get', 'color']], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5, 'circle-translate': [14, -34] },
+  });
+  map.addLayer({
+    id: 'ubm-stop-num', type: 'symbol', source: 'ubm-stops',
+    layout: { 'text-field': ['get', 'n'], 'text-font': FONT_B, 'text-size': 11.5, 'text-allow-overlap': true, 'text-ignore-placement': true },
+    paint: { 'text-color': '#ffffff', 'text-translate': [14, -34] },
+  });
   map.addLayer({
     id: 'ubm-sel-halo', type: 'circle', source: 'ubm', filter: ['==', ['geometry-type'], 'Point'],
     paint: {
@@ -339,11 +372,14 @@ UBM.addOverlays = (map, opts = {}) => {
     },
     paint: { 'text-color': '#0f172a', 'text-halo-color': '#fff', 'text-halo-width': 1.8 },
   });
+  map.moveLayer('ubm-stop-circle');
+  map.moveLayer('ubm-stop-num');
 };
 
 UBM.setData = (map, data) => {
   map.getSource('ubm')?.setData(data.shapes);
   map.getSource('ubm-labels')?.setData(data.labels);
+  map.getSource('ubm-stops')?.setData(data.stops);
 };
 
 UBM.set3D = (map, on, { terrain = true } = {}) => {
@@ -355,6 +391,10 @@ UBM.set3D = (map, on, { terrain = true } = {}) => {
   try {
     if (map.setSky) map.setSky(on ? { 'sky-color': '#9ec5ff', 'horizon-color': '#e6efff', 'fog-color': '#ffffff', 'sky-horizon-blend': .6, 'horizon-fog-blend': .4, 'fog-ground-blend': .3 } : {});
   } catch (e) { /* sin cielo */ }
+};
+
+UBM.setHeat = (map, on) => {
+  if (map.getLayer('ubm-heat')) map.setLayoutProperty('ubm-heat', 'visibility', on ? 'visible' : 'none');
 };
 
 UBM.setRoads = (map, on) => {

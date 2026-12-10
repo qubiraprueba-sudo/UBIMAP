@@ -38,7 +38,7 @@ const FIELDS = {
   radius: [{ k: 'radio_m', l: 'Radio (metros)', type: 'number' }],
   note: [],
 };
-const RESERVED = new Set(['length_m', 'area_m2', 'perimeter_m', 'duration_s', 'center', 'estudio', 'osm', 'profile', ...Object.values(FIELDS).flat().map((f) => f.k)]);
+const RESERVED = new Set(['paradas', 'retorno', 'length_m', 'area_m2', 'perimeter_m', 'duration_s', 'center', 'estudio', 'osm', 'profile', ...Object.values(FIELDS).flat().map((f) => f.k)]);
 
 /* ---------------- Inicio ---------------- */
 async function init() {
@@ -114,7 +114,7 @@ function buildMap() {
 
 function onStyleLoad() {
   const map = S.map;
-  UBM.addOverlays(map, { is3d: S.is3d, roads: S.roads, data: currentData() });
+  UBM.addOverlays(map, { is3d: S.is3d, roads: S.roads, heat: S.heat, data: currentData() });
   // Capa temporal para radio / ruta automática
   map.addSource('ubm-temp', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'ubm-temp-fill', type: 'fill', source: 'ubm-temp', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#1f5eff', 'fill-opacity': .15 } });
@@ -195,6 +195,7 @@ const TOOL_HINT = {
   measure_line: ['ruler', 'Clic para medir distancias. Doble clic para terminar.'],
   measure_area: ['square-dashed', 'Dibuja el polígono a medir. Doble clic para cerrar.'],
   analyze: ['scan-search', 'Dibuja el área a estudiar (vías, negocios y edificaciones).'],
+  reach: ['timer', 'Haz clic en el punto de partida (almacén, tienda, cliente…) para calcular hasta dónde se llega en X minutos.'],
 };
 const DRAW_MODE = { poi: 'draw_point', note: 'draw_point', route: 'draw_line_string', measure_line: 'draw_line_string', zone: 'draw_polygon', measure_area: 'draw_polygon', analyze: 'draw_polygon' };
 
@@ -211,6 +212,7 @@ function setTool(tool) {
   else if (S.styleReady) { try { S.draw.changeMode('simple_select'); } catch (e) { /* */ } }
   if (tool === 'radius') { S.temp = { center: null }; }
   if (tool === 'route_auto') { S.temp = { pts: [], route: null, profile: S.temp?.profile || 'car' }; }
+  if (tool === 'delivery') { DLV.start(); }
   if (tool !== 'select') select(null);
   renderHint();
 }
@@ -220,6 +222,7 @@ function renderHint(html) {
   if (html) { h.innerHTML = html; h.classList.remove('hidden'); icons(h); return; }
   if (S.tool === 'select' && !S.editing) { h.classList.add('hidden'); return; }
   if (S.tool === 'route_auto') return renderAutoHint();
+  if (S.tool === 'delivery') return DLV.hint();
   const [ic, txt] = TOOL_HINT[S.tool] || ['info', ''];
   h.innerHTML = `<i data-lucide="${ic}"></i><span>${txt}</span><kbd>Esc</kbd><button class="btn btn-sm" id="hintCancel">Cancelar</button>`;
   h.classList.remove('hidden'); icons(h);
@@ -344,9 +347,10 @@ function readFields(root, kind) {
 const shortName = (kind, cat) => UBM.cat(kind, cat).name.split(' (')[0].split(' / ')[0];
 const KIND_TITLE = { poi: 'Nuevo punto', route: 'Nueva ruta', zone: 'Nueva zona', radius: 'Nuevo radio de influencia', note: 'Nueva nota de campo' };
 
-function createDialog(kind, geometry, props = {}, after) {
+function createDialog(kind, geometry, props = {}, after, opts = {}) {
   const cats = UBM.CATS[kind];
-  let cat = S.lastCat[kind] && cats.some((c) => c.id === S.lastCat[kind]) ? S.lastCat[kind] : cats[0].id;
+  let cat = opts.cat || (S.lastCat[kind] && cats.some((c) => c.id === S.lastCat[kind]) ? S.lastCat[kind] : cats[0].id);
+  if (opts.name && !props.name) props = { ...props, name: opts.name };
   const metrics = UBM.metrics({ geometry });
   const count = S.features.filter((f) => f.kind === kind).length + 1;
   const mtxt = metrics.length ? `Longitud: ${fmtDist(metrics.length)}` : metrics.area ? `Área: ${fmtArea(metrics.area)}` : '';
@@ -392,7 +396,7 @@ function createDialog(kind, geometry, props = {}, after) {
       description: root.querySelector('#fDesc').value.trim(),
       color: UBM.cat(kind, cat).color,
       geometry: geom,
-      properties: { ...props, ...extra, ...(mm.length ? { length_m: Math.round(mm.length) } : {}), ...(mm.area ? { area_m2: Math.round(mm.area), perimeter_m: Math.round(mm.perimeter) } : {}) },
+      properties: { ...Object.fromEntries(Object.entries(props).filter(([k]) => k !== 'name')), ...extra, ...(mm.length ? { length_m: Math.round(mm.length) } : {}), ...(mm.area ? { area_m2: Math.round(mm.area), perimeter_m: Math.round(mm.perimeter) } : {}) },
     };
     try {
       saving(true);
@@ -460,6 +464,13 @@ function renderDetail() {
       <div class="field"><label style="display:flex;justify-content:space-between;align-items:center">Atributos adicionales <button class="btn btn-ghost btn-sm" id="addAttr"><i data-lucide="plus"></i> Agregar</button></label>
         <div class="attrs" id="attrs">${custom.map(([k, v]) => attrRow(k, v)).join('')}</div></div>
       <dl class="kv" style="margin-top:6px">${metricRows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      ${f.kind === 'route' ? routeSheetHTML(f) : ''}
+      ${f.kind === 'poi' ? nearbyHTML(f) : ''}
+      ${['zone', 'radius', 'route'].includes(f.kind) ? `<div class="btn-col" style="margin-top:14px">
+        ${f.kind !== 'route' ? '<button class="btn btn-sm" id="dSector"><i data-lucide="grid-3x3"></i> Sectorizar zona (dividir en sectores)</button>' : ''}
+        ${f.kind === 'route' ? '<button class="btn btn-sm" id="dCorr"><i data-lucide="move-horizontal"></i> Crear corredor de la ruta</button>' : ''}
+        ${f.kind !== 'route' ? `<button class="btn btn-sm" id="dInside"><i data-lucide="map-pin"></i> ${S.features.filter((x) => x.kind === 'poi' && turf.booleanPointInPolygon(x.geometry.coordinates, f.geometry)).length} puntos dentro de la zona</button>` : ''}
+      </div>` : ''}
       ${(f.kind === 'zone' || f.kind === 'radius') ? `
         <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px">
           <h4 style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">Estudio de zona
@@ -507,6 +518,15 @@ function renderDetail() {
   if ($('#dShape')) $('#dShape').onclick = () => startEditShape(f);
   $('#dDel').onclick = () => deleteFeature(f);
   if ($('#dStudy')) $('#dStudy').onclick = () => runStudy(f.geometry, f);
+  if (f.kind === 'route') bindRouteSheet(f);
+  if (f.kind === 'poi') bindNearby();
+  if ($('#dSector')) $('#dSector').onclick = () => sectorizeDialog(f);
+  if ($('#dCorr')) $('#dCorr').onclick = () => corridorDialog(f);
+  if ($('#dInside')) $('#dInside').onclick = () => {
+    const ids = new Set(S.features.filter((x) => x.kind === 'poi' && turf.booleanPointInPolygon(x.geometry.coordinates, f.geometry)).map((x) => x.id));
+    S.listFilter = { ids, label: `Puntos dentro de "${f.name}"` };
+    openTab('elements'); renderList();
+  };
   if ($('#dImport')) $('#dImport').onclick = () => {
     const existing = new Set(S.features.map((x) => x.properties?.osm).filter(Boolean));
     const items = S.lastStudy.result.pois.items.filter((i) => !existing.has(i.osm));
@@ -657,6 +677,7 @@ function renderList() {
     refreshMap(); renderList();
   });
   const list = $('#elList');
+  const LF = S.listFilter;
   if (!S.features.length) {
     list.innerHTML = `<div class="empty"><i data-lucide="map-pinned"></i><h4>Proyecto listo para mapear</h4><p class="subtle" style="font-size:13px">Usa las herramientas de la izquierda para marcar negocios, viviendas, rutas y zonas.</p>
       <div class="btn-col" style="max-width:220px;margin:14px auto 0"><button class="btn btn-sm" data-t="poi"><i data-lucide="map-pin-plus"></i> Marcar un punto</button><button class="btn btn-sm" data-t="zone"><i data-lucide="pentagon"></i> Dibujar una zona</button><button class="btn btn-sm" data-t="analyze"><i data-lucide="scan-search"></i> Estudiar el área</button></div></div>`;
@@ -665,11 +686,11 @@ function renderList() {
     return;
   }
   const html = Object.keys(UBM.KIND_LABEL).map((k) => {
-    const items = S.features.filter((f) => f.kind === k && (!q || `${f.name} ${UBM.cat(k, f.category).name} ${f.description || ''} ${Object.values(f.properties || {}).filter((v) => typeof v !== 'object').join(' ')}`.toLowerCase().includes(q)));
+    const items = S.features.filter((f) => f.kind === k && (!LF || (k === 'poi' && LF.ids.has(f.id))) && (!q || `${f.name} ${UBM.cat(k, f.category).name} ${f.description || ''} ${Object.values(f.properties || {}).filter((v) => typeof v !== 'object').join(' ')}`.toLowerCase().includes(q)));
     if (!items.length) return '';
     return `<div class="el-group"><h5><span>${UBM.KIND_LABEL[k]}</span><span>${items.length}</span></h5>${items.map((f) => {
       const cat = UBM.cat(k, f.category), mm = UBM.metrics(f);
-      const metric = mm.length ? fmtDist(mm.length) : mm.area ? fmtArea(mm.area) : (f.properties?.estado || f.properties?.direccion || '');
+      const metric = Array.isArray(f.properties?.paradas) ? `${f.properties.paradas.length - 1} paradas · ${fmtDist(mm.length || 0)}` : mm.length ? fmtDist(mm.length) : mm.area ? fmtArea(mm.area) : (f.properties?.estado || f.properties?.direccion || '');
       return `<div class="el ${f.id === S.sel ? 'sel' : ''} ${f.visible ? '' : 'hidden-el'}" data-id="${f.id}">
         <span class="sw" style="background:${f.color}">${svgIcon(cat.icon || KIND_SVG[k], 15)}</span>
         <div class="tx"><b>${esc(f.name)}</b><span>${esc(cat.name)}${metric ? ' · ' + esc(metric) : ''}</span></div>
@@ -677,7 +698,10 @@ function renderList() {
       </div>`;
     }).join('')}</div>`;
   }).join('');
-  list.innerHTML = html || '<div class="empty">Sin resultados para el filtro.</div>';
+  list.innerHTML = (LF ? `<div class="note-box" style="margin:10px 14px;background:var(--primary-50);border-color:#c7d6ff;color:var(--primary-600);align-items:center"><i data-lucide="filter"></i><span style="flex:1">${esc(LF.label)} · ${LF.ids.size}</span><button class="btn btn-ghost btn-sm" id="lfClear">Quitar filtro</button></div>` : '')
+    + (html || '<div class="empty">Sin resultados para el filtro.</div>');
+  icons(list);
+  if (LF) $('#lfClear').onclick = () => { S.listFilter = null; renderList(); };
   list.querySelectorAll('.el').forEach((el) => el.onclick = (e) => {
     if (e.target.closest('[data-eye]')) return;
     const f = S.features.find((x) => x.id === Number(el.dataset.id));
@@ -763,6 +787,7 @@ async function renderProject() {
         <button class="btn btn-sm" id="exGeo"><i data-lucide="file-json"></i> Exportar GeoJSON (SIG)</button>
         <button class="btn btn-sm" id="exCsv"><i data-lucide="sheet"></i> Exportar puntos a CSV / Excel</button>
         <button class="btn btn-sm" id="exPng"><i data-lucide="image"></i> Descargar imagen del mapa (PNG)</button>
+        <button class="btn btn-sm" id="imCsv"><i data-lucide="users"></i> Importar clientes / puntos (CSV de Excel)</button>
         <button class="btn btn-sm" id="imGeo"><i data-lucide="upload"></i> Importar GeoJSON</button>
         <input type="file" id="imFile" accept=".geojson,.json,application/geo+json,application/json" hidden>
       </div>
@@ -780,6 +805,7 @@ async function renderProject() {
     S.map.triggerRepaint();
   };
   $('#imGeo').onclick = () => $('#imFile').click();
+  $('#imCsv').onclick = importCSVDialog;
   $('#imFile').onchange = importGeoJSON;
   try {
     const acts = await API.get(`/projects/${PID}/activity`);
@@ -865,7 +891,7 @@ function printDialog() {
       title: v('#prTitle').value, subtitle: v('#prSub').value, paper: v('#prPaper').value, orientation: v('#prOri').value,
       legend: v('#prLegend').checked, table: v('#prTable').checked, study: v('#prStudy').checked, notes: v('#prNotes').value,
       view: { center: [c.lng, c.lat], zoom: S.map.getZoom(), bearing: S.map.getBearing(), pitch: S.map.getPitch() },
-      basemap: S.basemap, is3d: S.is3d, roads: S.roads, hidden: [...S.hiddenKinds],
+      basemap: S.basemap, is3d: S.is3d, roads: S.roads, heat: S.heat, hidden: [...S.hiddenKinds],
       mapW: S.map.getContainer().clientWidth, mapH: S.map.getContainer().clientHeight,
     };
     localStorage.setItem(`ubm-print-${PID}`, JSON.stringify(cfg));
@@ -933,18 +959,24 @@ function bindUI() {
   document.querySelectorAll('#tools button').forEach((b) => b.onclick = () => setTool(S.tool === b.dataset.tool && b.dataset.tool !== 'select' ? 'select' : b.dataset.tool));
   document.querySelectorAll('#tabs button').forEach((b) => b.onclick = () => openTab(b.dataset.tab));
   $('#btn3d').onclick = toggle3D;
+  $('#btnHeat').onclick = () => {
+    S.heat = !S.heat; $('#btnHeat').classList.toggle('on', S.heat); UBM.setHeat(S.map, S.heat);
+    if (S.heat && !S.features.some((f) => f.kind === 'poi')) toast('Agrega puntos para ver su densidad', 'info');
+  };
   $('#btnRoads').onclick = () => { toggleRoads(); renderAnalysis(); };
   $('#btnPrint').onclick = printDialog;
   $('#elFilter').oninput = renderList;
   S.map.on('click', radiusClick);
   S.map.on('mousemove', radiusMove);
   S.map.on('click', (e) => {
+    if (S.tool === 'delivery') return DLV.click(e);
+    if (S.tool === 'reach') return REACH.click(e);
     if (S.tool !== 'route_auto') return;
     S.temp.pts.push([e.lngLat.lng, e.lngLat.lat]);
     calcAutoRoute();
   });
   bindSearch();
-  const KEYS = { v: 'select', p: 'poi', r: 'route', a: 'route_auto', z: 'zone', c: 'radius', n: 'note', m: 'measure_line' };
+  const KEYS = { v: 'select', p: 'poi', r: 'route', a: 'route_auto', d: 'delivery', z: 'zone', c: 'radius', t: 'reach', n: 'note', m: 'measure_line' };
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select') || document.querySelector('.modal-backdrop')) return;
     if (e.key === 'Escape') { if (S.editing) cancelEditShape(); else setTool('select'); select(null); return; }
