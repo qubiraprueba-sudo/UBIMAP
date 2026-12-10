@@ -309,3 +309,6 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 .sv-prov button { border: 0; background: none; color: #c4d1e6; font: 600 11px var(--font); padding: 5px 8px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
 .sv-prov button.on { background: #fff; color: var(--navy); }
 #svMly { position: absolute; inset: 0; }
+.sv-nav2 .sv-prov { background: #eef2f7; }
+.sv-nav2 .sv-prov button { color: var(--text-2); }
+.sv-nav2 .sv-prov button.on { background: var(--primary); color: #fff; }

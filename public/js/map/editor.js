@@ -131,7 +131,7 @@ function onStyleLoad() {
   UBM.set3D(map, S.is3d, V3.cfg);
   svAddLayers(map);
   envApply(map);
-  if (SV.open) svEnsureTiles(map);
+  if (SV.open) { svEnsureTiles(map); svRoadsHint(map, false); }
   if (S.sel) map.setFeatureState({ source: 'ubm', id: S.sel }, { sel: true });
   S.styleReady = true;
 }

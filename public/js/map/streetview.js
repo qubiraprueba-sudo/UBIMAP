@@ -70,15 +70,13 @@ function svPickMode(map) {
 /* Mientras se arrastra: calles en azul (Google) o recorridos fotografiados en verde (Mapillary) */
 function svRoadsHint(map, on) {
   const mly = SV.prov === 'mly' && SV.cfg?.mapillaryToken;
-  if (on) {
-    if (mly && !map.getSource('ubm-mly')) {
-      map.addSource('ubm-mly', { type: 'vector', tiles: [`https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=${SV.cfg.mapillaryToken}`], minzoom: 6, maxzoom: 14 });
-      map.addLayer({ id: 'ubm-mly-seq', type: 'line', source: 'ubm-mly', 'source-layer': 'sequence', paint: { 'line-color': '#05cb63', 'line-opacity': .8, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 18, 5] } });
-    }
-    if (!mly && !map.getLayer('ubm-sv-cover')) {
-      svEnsureTiles(map);
-      map.addLayer({ id: 'ubm-sv-cover', type: 'line', source: 'ubm-sv-omt', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'minor', 'trunk', 'service']]], paint: { 'line-color': '#1a73e8', 'line-opacity': .55, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 18, 6] } });
-    }
+  if (mly && (on || SV.open) && !map.getSource('ubm-mly')) {
+    map.addSource('ubm-mly', { type: 'vector', tiles: [`https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=${encodeURIComponent(SV.cfg.mapillaryToken)}`], minzoom: 6, maxzoom: 14 });
+    map.addLayer({ id: 'ubm-mly-seq', type: 'line', source: 'ubm-mly', 'source-layer': 'sequence', paint: { 'line-color': '#05cb63', 'line-opacity': .8, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 18, 5] } }, map.getLayer('ubm-sv-street') ? 'ubm-sv-street' : undefined);
+  }
+  if (on && !mly && !map.getLayer('ubm-sv-cover')) {
+    svEnsureTiles(map);
+    map.addLayer({ id: 'ubm-sv-cover', type: 'line', source: 'ubm-sv-omt', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'minor', 'trunk', 'service']]], paint: { 'line-color': '#1a73e8', 'line-opacity': .55, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1.5, 18, 6] } });
   }
   if (map.getLayer('ubm-sv-cover')) map.setLayoutProperty('ubm-sv-cover', 'visibility', on && !mly ? 'visible' : 'none');
   if (map.getLayer('ubm-mly-seq')) map.setLayoutProperty('ubm-mly-seq', 'visibility', (on || SV.open) && mly ? 'visible' : 'none');
@@ -100,7 +98,7 @@ async function svMlyNearest(pos, heading) {
   const T = SV.cfg.mapillaryToken;
   for (const r of [0.0005, 0.0015]) {
     const bbox = [pos[0] - r, pos[1] - r, pos[0] + r, pos[1] + r].map((v) => v.toFixed(6)).join(',');
-    const j = await (await fetch(`https://graph.mapillary.com/images?access_token=${T}&fields=id,computed_geometry,geometry,computed_compass_angle,compass_angle,captured_at&bbox=${bbox}&limit=200`)).json();
+    const j = await (await fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(T)}&fields=id,computed_geometry,geometry,computed_compass_angle,compass_angle,captured_at&bbox=${bbox}&limit=200`)).json();
     const list = (j.data || []).map((im) => {
       const c = (im.computed_geometry || im.geometry).coordinates;
       const ang = im.computed_compass_angle ?? im.compass_angle ?? heading;
@@ -553,7 +551,6 @@ function svPanel() {
     <div class="sv-head">
       <span class="sv-hic">${PEGMAN}</span>
       <div class="sv-ttl"><b id="svStreet">Cargando…</b><span id="svSub"></span></div>
-      <div class="sv-prov" title="Fuente de las imágenes de calle"><button data-prov="google" class="${SV.prov === 'google' ? 'on' : ''}">Google</button><button data-prov="mly" class="${SV.prov === 'mly' ? 'on' : ''}">Mapillary${SV.cfg?.mapillaryToken ? '' : ' 🔒'}</button></div>
       <button class="v3-ic sv-l" id="svPrev" title="Calle anterior"><i data-lucide="chevron-left"></i></button>
       <button class="v3-ic sv-l" id="svNext" title="Calle siguiente"><i data-lucide="chevron-right"></i></button>
       <a class="v3-ic sv-l" id="svExt" target="_blank" rel="noopener" title="Abrir en Google Maps"><i data-lucide="external-link"></i></a>
@@ -575,6 +572,7 @@ function svPanel() {
       <span class="sv-headlbl">Mirando: <b id="svHead">—</b></span>
       <button class="v3-ic sv-l" id="svTR" title="Girar 45° a la derecha (→)"><i data-lucide="rotate-cw"></i></button>
       <button class="btn btn-sm" id="svU" title="Dar la vuelta: recorrer la calle en sentido contrario"><i data-lucide="repeat"></i> Gira 180°</button>
+<div class="sv-prov" title="Fuente de las imágenes de calle"><button data-prov="google" class="${SV.prov === 'google' ? 'on' : ''}">Google</button><button data-prov="mly" class="${SV.prov === 'mly' ? 'on' : ''}">Mapillary${SV.cfg?.mapillaryToken ? '' : ' 🔒'}</button></div>
       <label class="sv-steplbl">Paso <select id="svStep">${[10, 20, 30, 50, 100].map((v) => `<option value="${v}" ${v === SV.step ? 'selected' : ''}>${v} m</option>`).join('')}</select></label>
       <button class="btn btn-sm" id="svMark" title="Registrar un negocio en la fachada que estás mirando"><i data-lucide="map-pin-plus"></i> Marcar aquí</button>
     </div>
@@ -620,7 +618,12 @@ function svBizList() {
     if (s) { const p = turf.nearestPointOnLine(s.line, b.c, { units: 'meters' }); along = p.properties.location; off = p.properties.dist; }
     return { b, d, side, along, off };
   });
-  if (SV.bizMode === 'street' && s) list = list.filter((x) => x.off != null && x.off < 45 && x.along > 0.5 && x.along < s.len - 0.5).sort((a, b) => (a.along - b.along) * SV.dir);
+  if (SV.bizMode === 'street' && s) {
+    // Orden de recorrido: primero los que están adelante (del más cercano al más lejano), luego los de atrás
+    const ahead = (x) => (x.along - SV.along) * SV.dir;
+    list = list.filter((x) => x.off != null && x.off < 45 && x.along > 0.5 && x.along < s.len - 0.5)
+      .sort((a, b) => { const A = ahead(a), B = ahead(b); return (A < -5) - (B < -5) || Math.abs(A) - Math.abs(B); });
+  }
   else list = list.filter((x) => x.d < 200).sort((a, b) => a.d - b.d);
   if (SV.q) { const q = SV.q.toLowerCase(); list = list.filter((x) => `${x.b.name} ${x.b.rubro} ${x.b.group}`.toLowerCase().includes(q)); }
   return list;
