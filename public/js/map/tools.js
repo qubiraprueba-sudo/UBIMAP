@@ -462,7 +462,7 @@ function importCSVDialog() {
           <dt>Coordenadas</dt><dd>${col.lat >= 0 && col.lng >= 0 ? `${esc(rows[0][col.lat])} / ${esc(rows[0][col.lng])}` : '—'}</dd>
           <dt>Filas con coordenadas</dt><dd>${withCoords} de ${data.length}</dd>
         </dl>
-        <div class="field"><label>Categoría para los puntos</label><select class="input" id="iCat">${UBM.CATS.poi.map((c) => `<option value="${c.id}" ${c.id === 'cliente' ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="field"><label>Categoría para los puntos</label><select class="input" id="iCat">${catSelectOptions('poi', 'cliente')}</select></div>
         ${col.dir >= 0 && withCoords < data.length ? `
           <div class="field"><label style="display:flex;gap:8px;align-items:center;color:var(--text)"><input type="checkbox" id="iGeo" checked> Ubicar en el mapa las filas sin coordenadas usando su dirección</label>
           <input class="input" id="iCity" value="${esc(city)}" placeholder="Distrito, ciudad (se agrega a cada dirección)">
@@ -472,6 +472,7 @@ function importCSVDialog() {
         <div id="iProg"></div>`,
       foot: '<button class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="ok"><i data-lucide="upload"></i> Importar</button>',
     });
+    bindCatSelect(m.el.querySelector('#iCat'), 'poi');
     m.el.querySelector('#ok').onclick = async () => {
       const btn = m.el.querySelector('#ok'); btn.disabled = true;
       const cat = m.el.querySelector('#iCat').value, est = m.el.querySelector('#iEst').value;

@@ -44,7 +44,7 @@ const RESERVED = new Set(['paradas', 'retorno', 'length_m', 'area_m2', 'perimete
 async function init() {
   icons();
   try {
-    [S.me, S.project, S.features] = await Promise.all([API.get('/auth/me'), API.get(`/projects/${PID}`), API.get(`/projects/${PID}/features`)]);
+    [S.me, S.project, S.features] = await Promise.all([API.get('/auth/me'), API.get(`/projects/${PID}`), API.get(`/projects/${PID}/features`), loadCustomCats()]);
   } catch (e) {
     document.body.innerHTML = `<div class="empty" style="margin:auto"><h3>No se pudo abrir el proyecto</h3><p>${esc(e.message)}</p><a class="btn" href="/">Volver</a></div>`;
     return;
@@ -325,7 +325,10 @@ function catOptions(kind, current) {
   return UBM.CATS[kind].map((c) => `
     <div class="cat-opt ${c.id === current ? 'on' : ''}" data-c="${c.id}" data-color="${c.color}">
       <span class="sw" style="background:${c.color}">${svgIcon(c.icon || KIND_SVG[kind], 14)}</span>${esc(c.name)}
-    </div>`).join('');
+    </div>`).join('') + `
+    <div class="cat-opt cat-add" data-add="1" title="Crear una categoría nueva">
+      <span class="sw">${svgIcon('Plus', 14)}</span>Nueva categoría
+    </div>`;
 }
 function fieldInputs(kind, props = {}) {
   return FIELDS[kind].map((f) => `
@@ -358,7 +361,7 @@ function createDialog(kind, geometry, props = {}, after, opts = {}) {
   const m = openModal({
     title: KIND_TITLE[kind], subtitle: mtxt, size: kind === 'poi' ? 'lg' : '',
     body: `
-      ${cats.length > 1 ? `<div class="field"><label>Categoría</label><div class="cat-grid" style="grid-template-columns:repeat(${kind === 'poi' ? 3 : 2},1fr)">${catOptions(kind, cat)}</div></div>` : ''}
+      <div class="field"><label>Categoría</label><div class="cat-grid" style="grid-template-columns:repeat(${kind === 'poi' ? 3 : 2},1fr)">${catOptions(kind, cat)}</div></div>
       <div class="field"><label>${kind === 'note' ? 'Título' : 'Nombre'}</label><input class="input" id="fName" maxlength="200" value="${esc(props.name || `${shortName(kind, cat)} ${count}`)}"></div>
       ${kind === 'poi' ? `<div class="row">${fieldInputs(kind, props).replace(/<div class="field">/g, '<div class="field" style="flex:1 1 45%">')}</div>` : fieldInputs(kind, props)}
       <div class="field"><label>${kind === 'note' ? 'Contenido de la nota' : 'Observaciones'}</label><textarea class="input" id="fDesc" placeholder="Detalles relevantes del levantamiento…"></textarea></div>`,
@@ -370,11 +373,20 @@ function createDialog(kind, geometry, props = {}, after, opts = {}) {
   const nameEl = root.querySelector('#fName');
   let nameTouched = !!props.name;
   nameEl.oninput = () => { nameTouched = true; };
-  root.querySelectorAll('.cat-opt').forEach((el) => el.onclick = () => {
-    root.querySelectorAll('.cat-opt').forEach((x) => x.classList.toggle('on', x === el));
-    cat = el.dataset.c;
+  const pickCat = (id) => {
+    cat = id;
+    root.querySelectorAll('.cat-opt').forEach((x) => x.classList.toggle('on', x.dataset.c === id));
     if (!nameTouched) nameEl.value = `${shortName(kind, cat)} ${count}`;
+  };
+  const bindGrid = () => root.querySelectorAll('.cat-opt').forEach((el) => el.onclick = () => {
+    if (!el.dataset.add) return pickCat(el.dataset.c);
+    categoryDialog(kind, (c) => {
+      const grid = root.querySelector('.cat-grid');
+      grid.innerHTML = catOptions(kind, c.id); bindGrid(); pickCat(c.id);
+      grid.querySelector('.cat-opt.on')?.scrollIntoView({ block: 'nearest' });
+    });
   });
+  bindGrid();
   // Dirección automática para puntos
   if ((kind === 'poi' || kind === 'note') && geometry.type === 'Point' && !props.direccion) {
     reverseGeocode(...geometry.coordinates).then((r) => {
@@ -457,7 +469,7 @@ function renderDetail() {
     </div>
     <div class="detail-body">
       <div class="field"><label>Nombre</label><input class="input" id="dName" value="${esc(f.name)}"></div>
-      ${UBM.CATS[f.kind].length > 1 ? `<div class="field"><label>Categoría</label><select class="input" id="dCat">${UBM.CATS[f.kind].map((c) => `<option value="${c.id}" ${c.id === f.category ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>` : ''}
+      <div class="field"><label>Categoría</label><select class="input" id="dCat">${catSelectOptions(f.kind, f.category)}</select></div>
       <div class="field"><label>Color</label><div class="colors" id="dColors">${[...new Set([cat.color, ...PALETTE])].map((c) => `<button style="background:${c}" data-c="${c}" class="${c === f.color ? 'on' : ''}"></button>`).join('')}<input type="color" id="dColor" value="${f.color.slice(0, 7)}" style="width:24px;height:24px;border:0;padding:0;background:none;cursor:pointer"></div></div>
       ${fieldInputs(f.kind, p)}
       <div class="field"><label>${f.kind === 'note' ? 'Contenido' : 'Observaciones'}</label><textarea class="input" id="dDesc">${esc(f.description || '')}</textarea></div>
@@ -493,10 +505,10 @@ function renderDetail() {
     color = b.dataset.c; box.querySelectorAll('#dColors button').forEach((x) => x.classList.toggle('on', x === b));
   });
   $('#dColor').oninput = (e) => { color = e.target.value; box.querySelectorAll('#dColors button').forEach((x) => x.classList.remove('on')); };
-  if ($('#dCat')) $('#dCat').onchange = (e) => {
-    const nc = UBM.cat(f.kind, e.target.value).color; color = nc;
+  if ($('#dCat')) bindCatSelect($('#dCat'), f.kind, (id) => {
+    const nc = UBM.cat(f.kind, id).color; color = nc;
     box.querySelectorAll('#dColors button').forEach((x) => x.classList.toggle('on', x.dataset.c === nc));
-  };
+  });
   $('#addAttr').onclick = () => { $('#attrs').insertAdjacentHTML('beforeend', attrRow('', '')); bindAttrs(); };
   bindAttrs();
   $('#dSave').onclick = async () => {
@@ -787,6 +799,7 @@ async function renderProject() {
         <button class="btn btn-sm" id="exGeo"><i data-lucide="file-json"></i> Exportar GeoJSON (SIG)</button>
         <button class="btn btn-sm" id="exCsv"><i data-lucide="sheet"></i> Exportar puntos a CSV / Excel</button>
         <button class="btn btn-sm" id="exPng"><i data-lucide="image"></i> Descargar imagen del mapa (PNG)</button>
+        <button class="btn btn-sm" id="mgCats"><i data-lucide="tags"></i> Categorías propias (crear / editar)</button>
         <button class="btn btn-sm" id="imCsv"><i data-lucide="users"></i> Importar clientes / puntos (CSV de Excel)</button>
         <button class="btn btn-sm" id="imGeo"><i data-lucide="upload"></i> Importar GeoJSON</button>
         <input type="file" id="imFile" accept=".geojson,.json,application/geo+json,application/json" hidden>
@@ -806,6 +819,7 @@ async function renderProject() {
   };
   $('#imGeo').onclick = () => $('#imFile').click();
   $('#imCsv').onclick = importCSVDialog;
+  $('#mgCats').onclick = manageCatsDialog;
   $('#imFile').onchange = importGeoJSON;
   try {
     const acts = await API.get(`/projects/${PID}/activity`);

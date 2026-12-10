@@ -189,6 +189,70 @@ router.delete('/projects/:id/features/:fid', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- Categorías personalizadas (compartidas por todos los proyectos) ----------
+
+const DEFAULT_FALLBACK = { poi: 'otro', zone: 'otra', route: 'recorrido', radius: 'influencia', note: 'nota' };
+function cleanCategory(b) {
+  const name = String(b.name || '').trim().slice(0, 80);
+  if (!name) return { error: 'El nombre de la categoría es obligatorio' };
+  return {
+    name,
+    color: /^#[0-9a-fA-F]{6}$/.test(b.color || '') ? b.color : '#64748b',
+    icon: b.icon && /^[A-Za-z0-9]{1,40}$/.test(b.icon) ? b.icon : null,
+    dash: !!b.dash,
+  };
+}
+
+router.get('/categories', wrap(async (req, res) => {
+  const { rows } = await db.query(
+    `SELECT c.*, u.name AS created_by_name,
+       (SELECT COUNT(*)::int FROM features f WHERE f.kind=c.kind AND f.category=c.slug) AS uses
+     FROM categories c LEFT JOIN users u ON u.id=c.created_by ORDER BY c.kind, c.name`);
+  res.json(rows);
+}));
+
+router.post('/categories', wrap(async (req, res) => {
+  if (!KINDS.includes(req.body.kind)) return res.status(400).json({ error: 'Tipo inválido' });
+  const c = cleanCategory(req.body);
+  if (c.error) return res.status(400).json(c);
+  const dup = await db.query('SELECT 1 FROM categories WHERE kind=$1 AND lower(name)=lower($2)', [req.body.kind, c.name]);
+  if (dup.rowCount) return res.status(400).json({ error: 'Ya existe una categoría con ese nombre' });
+  const { rows } = await db.query(
+    `INSERT INTO categories (kind, slug, name, color, icon, dash, created_by)
+     VALUES ($1, 'tmp' || floor(random()*1e9)::text, $2, $3, $4, $5, $6) RETURNING id`,
+    [req.body.kind, c.name, c.color, c.icon, c.dash, req.user.id]);
+  const out = await db.query("UPDATE categories SET slug='c' || id WHERE id=$1 RETURNING *", [rows[0].id]);
+  res.status(201).json({ ...out.rows[0], uses: 0 });
+}));
+
+async function loadCategory(req, res) {
+  const { rows } = await db.query('SELECT * FROM categories WHERE id=$1', [Number(req.params.cid)]);
+  const c = rows[0];
+  if (!c) { res.status(404).json({ error: 'Categoría no encontrada' }); return null; }
+  if (req.user.role !== 'admin' && c.created_by !== req.user.id) { res.status(403).json({ error: 'Solo quien la creó o un administrador puede modificarla' }); return null; }
+  return c;
+}
+
+router.put('/categories/:cid', wrap(async (req, res) => {
+  const cur = await loadCategory(req, res);
+  if (!cur) return;
+  const c = cleanCategory({ ...cur, ...req.body });
+  if (c.error) return res.status(400).json(c);
+  const { rows } = await db.query('UPDATE categories SET name=$1, color=$2, icon=$3, dash=$4 WHERE id=$5 RETURNING *', [c.name, c.color, c.icon, c.dash, cur.id]);
+  // Los elementos que usaban el color anterior de la categoría toman el nuevo
+  if (c.color !== cur.color) await db.query('UPDATE features SET color=$1 WHERE kind=$2 AND category=$3 AND color=$4', [c.color, cur.kind, cur.slug, cur.color]);
+  res.json(rows[0]);
+}));
+
+router.delete('/categories/:cid', wrap(async (req, res) => {
+  const cur = await loadCategory(req, res);
+  if (!cur) return;
+  const fallback = DEFAULT_FALLBACK[cur.kind];
+  const r = await db.query('UPDATE features SET category=$1 WHERE kind=$2 AND category=$3', [fallback, cur.kind, cur.slug]);
+  await db.query('DELETE FROM categories WHERE id=$1', [cur.id]);
+  res.json({ ok: true, moved: r.rowCount, fallback });
+}));
+
 // ---------- Usuarios (solo admin) ----------
 
 router.get('/users', requireAdmin, wrap(async (req, res) => {

@@ -76,6 +76,19 @@ CREATE TABLE IF NOT EXISTS features (
 );
 CREATE INDEX IF NOT EXISTS idx_features_project ON features(project_id);
 
+CREATE TABLE IF NOT EXISTS categories (
+  id          SERIAL PRIMARY KEY,
+  kind        VARCHAR(20) NOT NULL,
+  slug        VARCHAR(40) NOT NULL,
+  name        VARCHAR(80) NOT NULL,
+  color       VARCHAR(9) NOT NULL DEFAULT '#64748b',
+  icon        VARCHAR(40),
+  dash        BOOLEAN NOT NULL DEFAULT FALSE,
+  created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (kind, slug)
+);
+
 CREATE TABLE IF NOT EXISTS activity (
   id          SERIAL PRIMARY KEY,
   project_id  INTEGER REFERENCES projects(id) ON DELETE CASCADE,

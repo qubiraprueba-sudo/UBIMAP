@@ -57,7 +57,7 @@ function openModal({ title, subtitle = '', body = '', foot = '', size = '' , onC
   document.body.appendChild(bd);
   icons(bd);
   const close = () => { bd.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => { if (e.key === 'Escape' && [...document.querySelectorAll('.modal-backdrop')].pop() === bd) close(); };
   document.addEventListener('keydown', onKey);
   bd.addEventListener('mousedown', (e) => { if (e.target === bd) close(); });
   bd.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
