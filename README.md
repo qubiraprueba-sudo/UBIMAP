@@ -56,6 +56,7 @@ Además:
 - **Calor**: mapa de calor de la densidad de puntos.
 - **Entorno de un punto**: puntos cercanos, competencia más cercana, Street View y "Cómo llegar".
 - **Importar clientes (CSV de Excel)**: con coordenadas o ubicando automáticamente por dirección.
+- **Vista 3D**: panel con ejes X/Y/Z (planta, frente, lateral, isométrica), rotación e inclinación libres, órbita automática, relieve exagerable, altura de edificios y zonas, sombreado y dirección del sol. Clic derecho + arrastrar para rotar; teclas Q/E girar y W/S inclinar.
 - **Vías**: clasifica por color avenidas, vías expresas, colectoras, calles, trochas y peatonales.
 - **3D**: edificios en 3D, relieve del terreno y zonas extruidas.
 - **Mapas base**: calles, claro, oscuro, satélite, híbrido y OSM.

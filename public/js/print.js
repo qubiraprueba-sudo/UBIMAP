@@ -141,8 +141,8 @@ async function main() {
   });
   UBM.bindImages(map);
   map.on('style.load', () => {
-    UBM.addOverlays(map, { is3d: opts.is3d, roads: opts.roads, heat: opts.heat, data: UBM.toGeoJSON(feats) });
-    UBM.set3D(map, !!opts.is3d);
+    UBM.addOverlays(map, { is3d: opts.is3d, v3: opts.v3, roads: opts.roads, heat: opts.heat, data: UBM.toGeoJSON(feats) });
+    UBM.set3D(map, !!opts.is3d, opts.v3 || {});
   });
   setStatus('Cargando mapa base y capas…');
 

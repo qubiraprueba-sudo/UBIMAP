@@ -75,7 +75,7 @@ function buildMap() {
   const p = S.project;
   const map = S.map = new maplibregl.Map({
     container: 'map', style: UBM.resolveStyle(S.basemap),
-    center: [p.center_lng, p.center_lat], zoom: p.zoom || 15, maxPitch: 80,
+    center: [p.center_lng, p.center_lat], zoom: p.zoom || 15, maxPitch: 85,
     preserveDrawingBuffer: true, attributionControl: { compact: true },
   });
   UBM.bindImages(map);
@@ -110,11 +110,12 @@ function buildMap() {
   }
   map.on('draw.create', (e) => onDrawCreate(e.features[0]));
   renderBasemaps();
+  v3Init();
 }
 
 function onStyleLoad() {
   const map = S.map;
-  UBM.addOverlays(map, { is3d: S.is3d, roads: S.roads, heat: S.heat, data: currentData() });
+  UBM.addOverlays(map, { is3d: S.is3d, roads: S.roads, heat: S.heat, v3: V3.cfg, data: currentData() });
   // Capa temporal para radio / ruta automática
   map.addSource('ubm-temp', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'ubm-temp-fill', type: 'fill', source: 'ubm-temp', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#1f5eff', 'fill-opacity': .15 } });
@@ -122,7 +123,7 @@ function onStyleLoad() {
   map.addLayer({ id: 'ubm-temp-pt', type: 'circle', source: 'ubm-temp', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 7, 'circle-color': '#1f5eff', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
   map.addLayer({ id: 'ubm-temp-lbl', type: 'symbol', source: 'ubm-temp', filter: ['has', 'label'], layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-offset': [0, -1.4] }, paint: { 'text-color': '#0b1424', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
   if (!map.hasControl || !map.hasControl(S.draw)) map.addControl(S.draw);
-  UBM.set3D(map, S.is3d);
+  UBM.set3D(map, S.is3d, V3.cfg);
   if (S.sel) map.setFeatureState({ source: 'ubm', id: S.sel }, { sel: true });
   S.styleReady = true;
 }
@@ -171,9 +172,10 @@ function setBasemap(key) {
 function toggle3D() {
   S.is3d = !S.is3d;
   $('#btn3d').classList.toggle('on', S.is3d);
-  UBM.set3D(S.map, S.is3d);
-  if (S.is3d) S.map.easeTo({ pitch: 62, bearing: S.map.getBearing() || -20, duration: 900 });
-  else S.map.easeTo({ pitch: 0, bearing: 0, duration: 700 });
+  UBM.set3D(S.map, S.is3d, V3.cfg);
+  $('#v3')?.classList.toggle('hidden', !S.is3d);
+  if (S.is3d) S.map.easeTo({ pitch: 62, bearing: S.map.getBearing() || -30, zoom: Math.max(S.map.getZoom(), 15.5), duration: 1000 });
+  else { v3StopOrbit(); S.map.easeTo({ pitch: 0, bearing: 0, duration: 700 }); }
 }
 function toggleRoads() {
   S.roads = !S.roads;
@@ -905,7 +907,7 @@ function printDialog() {
       title: v('#prTitle').value, subtitle: v('#prSub').value, paper: v('#prPaper').value, orientation: v('#prOri').value,
       legend: v('#prLegend').checked, table: v('#prTable').checked, study: v('#prStudy').checked, notes: v('#prNotes').value,
       view: { center: [c.lng, c.lat], zoom: S.map.getZoom(), bearing: S.map.getBearing(), pitch: S.map.getPitch() },
-      basemap: S.basemap, is3d: S.is3d, roads: S.roads, heat: S.heat, hidden: [...S.hiddenKinds],
+      basemap: S.basemap, is3d: S.is3d, v3: V3.cfg, roads: S.roads, heat: S.heat, hidden: [...S.hiddenKinds],
       mapW: S.map.getContainer().clientWidth, mapH: S.map.getContainer().clientHeight,
     };
     localStorage.setItem(`ubm-print-${PID}`, JSON.stringify(cfg));

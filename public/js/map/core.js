@@ -214,8 +214,17 @@ const FONT = ['Noto Sans Regular'];
 const FONT_B = ['Noto Sans Bold'];
 const EMPTY = { type: 'FeatureCollection', features: [] };
 
+/* Ajustes de la vista 3D */
+UBM.V3_DEFAULT = { exag: 1.5, bScale: 1, zScale: 1, shade: true, sky: true, buildings: true, light: 210, palette: 'altura' };
+const BLD_PALETTES = {
+  altura: ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#e8dfd1', 8, '#d9cbb6', 20, '#b9c2d3', 45, '#8ea2c4', 90, '#647fb0', 180, '#3f5b93'],
+  neutro: ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#eceff3', 40, '#cfd6e0', 150, '#aab4c3'],
+  tipo: ['match', ['coalesce', ['get', 'class'], ''], 'commercial', '#f59e0b', 'retail', '#f59e0b', 'industrial', '#a16207', 'school', '#8b5cf6', 'university', '#8b5cf6', 'hospital', '#e11d48', 'church', '#0d9488', 'office', '#3b82f6', '#cbd5e1'],
+};
+
 UBM.addOverlays = (map, opts = {}) => {
   const st = map.getStyle();
+  const v3 = { ...UBM.V3_DEFAULT, ...(opts.v3 || {}) };
 
   // Fuente vectorial para edificios 3D y capa vial
   if (!map.getSource('ubm-omt')) map.addSource('ubm-omt', { type: 'vector', url: 'https://tiles.openfreemap.org/planet' });
@@ -226,6 +235,16 @@ UBM.addOverlays = (map, opts = {}) => {
       attribution: 'Relieve © Mapzen / AWS Terrain Tiles',
     });
   }
+  if (!map.getSource('ubm-dem-hs')) {
+    map.addSource('ubm-dem-hs', { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 15, tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'] });
+  }
+  // Sombreado del relieve, debajo de calles y nombres del mapa base
+  const firstSymbol = st.layers.find((l) => l.type === 'symbol' && !l.id.startsWith('ubm-'))?.id;
+  map.addLayer({
+    id: 'ubm-hillshade', type: 'hillshade', source: 'ubm-dem-hs',
+    layout: { visibility: opts.is3d && v3.shade ? 'visible' : 'none' },
+    paint: { 'hillshade-exaggeration': .55, 'hillshade-shadow-color': '#3b4252', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#5a6478', 'hillshade-illumination-direction': 315 },
+  }, firstSymbol);
   // Ocultar edificios 3D propios del estilo para no duplicar y mostrar nombres en español/locales
   for (const l of st.layers) {
     if (l.id.startsWith('ubm-')) continue;
@@ -268,12 +287,13 @@ UBM.addOverlays = (map, opts = {}) => {
   // Edificios 3D
   map.addLayer({
     id: 'ubm-buildings-3d', type: 'fill-extrusion', source: 'ubm-omt', 'source-layer': 'building', minzoom: 13,
-    layout: { visibility: opts.is3d ? 'visible' : 'none' },
+    layout: { visibility: opts.is3d && v3.buildings ? 'visible' : 'none' },
     paint: {
-      'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#d9dee7', 20, '#b8c3d6', 60, '#8fa1c2', 150, '#6b80aa'],
-      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['coalesce', ['get', 'render_height'], 6]],
-      'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-      'fill-extrusion-opacity': .88,
+      'fill-extrusion-color': BLD_PALETTES[v3.palette] || BLD_PALETTES.altura,
+      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.2, ['*', ['coalesce', ['get', 'render_height'], 6], v3.bScale]],
+      'fill-extrusion-base': ['*', ['coalesce', ['get', 'render_min_height'], 0], v3.bScale],
+      'fill-extrusion-opacity': .94,
+      'fill-extrusion-vertical-gradient': true,
     },
   });
 
@@ -292,7 +312,7 @@ UBM.addOverlays = (map, opts = {}) => {
   map.addLayer({
     id: 'ubm-area-3d', type: 'fill-extrusion', source: 'ubm', filter: isArea,
     layout: { visibility: opts.is3d ? 'visible' : 'none' },
-    paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': .42 },
+    paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['*', ['get', 'h'], v3.zScale], 'fill-extrusion-opacity': .5, 'fill-extrusion-vertical-gradient': true },
   });
   map.addLayer({
     id: 'ubm-area-line', type: 'line', source: 'ubm', filter: isArea,
@@ -382,15 +402,39 @@ UBM.setData = (map, data) => {
   map.getSource('ubm-stops')?.setData(data.stops);
 };
 
-UBM.set3D = (map, on, { terrain = true } = {}) => {
+UBM.set3D = (map, on, v3in = {}) => {
+  const v3 = { ...UBM.V3_DEFAULT, ...v3in };
   const vis = (id, v) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', v ? 'visible' : 'none');
-  vis('ubm-buildings-3d', on);
+  vis('ubm-buildings-3d', on && v3.buildings);
   vis('ubm-area-3d', on);
   vis('ubm-area-fill', !on);
-  try { map.setTerrain(on && terrain ? { source: 'ubm-dem', exaggeration: 1.25 } : null); } catch (e) { /* sin terreno */ }
+  vis('ubm-hillshade', on && v3.shade);
+  if (map.getLayer('ubm-buildings-3d')) {
+    map.setPaintProperty('ubm-buildings-3d', 'fill-extrusion-color', BLD_PALETTES[v3.palette] || BLD_PALETTES.altura);
+    map.setPaintProperty('ubm-buildings-3d', 'fill-extrusion-height', ['interpolate', ['linear'], ['zoom'], 13, 0, 14.2, ['*', ['coalesce', ['get', 'render_height'], 6], v3.bScale]]);
+    map.setPaintProperty('ubm-buildings-3d', 'fill-extrusion-base', ['*', ['coalesce', ['get', 'render_min_height'], 0], v3.bScale]);
+  }
+  if (map.getLayer('ubm-area-3d')) map.setPaintProperty('ubm-area-3d', 'fill-extrusion-height', ['*', ['get', 'h'], v3.zScale]);
   try {
-    if (map.setSky) map.setSky(on ? { 'sky-color': '#9ec5ff', 'horizon-color': '#e6efff', 'fog-color': '#ffffff', 'sky-horizon-blend': .6, 'horizon-fog-blend': .4, 'fog-ground-blend': .3 } : {});
+    const cur = map.getTerrain && map.getTerrain();
+    if (on && v3.exag > 0) { if (!cur || cur.exaggeration !== v3.exag) map.setTerrain({ source: 'ubm-dem', exaggeration: v3.exag }); }
+    else if (cur) map.setTerrain(null);
+  } catch (e) { /* sin terreno */ }
+  try { map.setLight({ anchor: 'map', color: '#ffffff', intensity: on ? .42 : .3, position: [1.4, v3.light, on ? 38 : 60] }); } catch (e) { /* sin luz */ }
+  try {
+    if (map.setSky) map.setSky(on && v3.sky
+      ? { 'sky-color': '#5d9cf5', 'horizon-color': '#dce9ff', 'fog-color': '#f3f6fb', 'sky-horizon-blend': .5, 'horizon-fog-blend': .55, 'fog-ground-blend': .45, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 12, 0] }
+      : {});
   } catch (e) { /* sin cielo */ }
+};
+
+/* Elevación del terreno en metros (sin exageración) */
+UBM.elevation = (map, lngLat) => {
+  try {
+    const t = map.getTerrain && map.getTerrain();
+    const z = map.queryTerrainElevation && map.queryTerrainElevation(lngLat);
+    return t && z != null ? z / (t.exaggeration || 1) : null;
+  } catch (e) { return null; }
 };
 
 UBM.setHeat = (map, on) => {
