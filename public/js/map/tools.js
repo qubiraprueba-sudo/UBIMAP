@@ -402,12 +402,13 @@ function nearbyHTML(f) {
       </div>
       ${near.length ? near.map(({ x, d }) => `<div class="act" style="cursor:pointer;align-items:center" data-sel="${x.id}"><i class="dot" style="color:${x.color}"></i><div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.name)}</div><span class="when">${fmtDist(d)}</span></div>`).join('') : ''}
       <div class="btn-col" style="margin-top:10px">
-        <a class="btn btn-sm" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}"><i data-lucide="scan-eye"></i> Ver en Street View</a>
+        <button class="btn btn-sm" data-svlook="${lng},${lat}"><i data-lucide="scan-eye"></i> Ver la fachada (vista de calle)</button>
         <a class="btn btn-sm" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}"><i data-lucide="navigation"></i> Cómo llegar (Google Maps)</a>
       </div>
     </div>`;
 }
 function bindNearby() {
+  document.querySelectorAll('[data-svlook]').forEach((b) => b.onclick = () => { const c = b.dataset.svlook.split(',').map(Number); svOpen(c, c); });
   document.querySelectorAll('[data-sel]').forEach((el) => el.onclick = () => {
     const f = S.features.find((x) => x.id === Number(el.dataset.sel));
     if (f) { select(f.id); zoomTo(f); }

@@ -82,6 +82,7 @@ function buildMap() {
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), 'top-right');
   map.addControl(new maplibregl.FullscreenControl({ container: document.querySelector('.map-wrap') }), 'top-right');
+  svInit(map);
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 140 }), 'bottom-right');
 
   // Configurar Draw para MapLibre
@@ -95,7 +96,8 @@ function buildMap() {
 
   const clickable = ['ubm-points', 'ubm-line', 'ubm-line-dash', 'ubm-area-fill', 'ubm-area-3d'];
   map.on('click', (e) => {
-    if (S.tool !== 'select' || S.editing) return;
+    if (S.tool !== 'select' || S.editing || S.svPick) return;
+    if (map.getLayer('ubm-sv-biz') && map.queryRenderedFeatures(e.point, { layers: ['ubm-sv-biz'] }).length) return;
     const layers = clickable.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
     const hit = map.queryRenderedFeatures(e.point, { layers });
     if (hit.length) {
@@ -124,6 +126,7 @@ function onStyleLoad() {
   map.addLayer({ id: 'ubm-temp-lbl', type: 'symbol', source: 'ubm-temp', filter: ['has', 'label'], layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-offset': [0, -1.4] }, paint: { 'text-color': '#0b1424', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
   if (!map.hasControl || !map.hasControl(S.draw)) map.addControl(S.draw);
   UBM.set3D(map, S.is3d, V3.cfg);
+  svAddLayers(map);
   if (S.sel) map.setFeatureState({ source: 'ubm', id: S.sel }, { sel: true });
   S.styleReady = true;
 }

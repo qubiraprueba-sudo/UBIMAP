@@ -56,6 +56,8 @@ Además:
 - **Calor**: mapa de calor de la densidad de puntos.
 - **Entorno de un punto**: puntos cercanos, competencia más cercana, Street View y "Cómo llegar".
 - **Importar clientes (CSV de Excel)**: con coordenadas o ubicando automáticamente por dirección.
+- **Vista de calle (hombrecito)**: arrastra el hombrecito amarillo (bajo los controles del mapa) a una calle. Se abre un panel lateral con la imagen de la calle; avanza/retrocede por la calle (↑ ↓), mira las fachadas izquierda/derecha, gira (← →), recorre las calles cercanas una por una y ve los negocios de la calle o alrededor (OpenStreetMap + puntos del proyecto) para agregarlos al proyecto o usar "Marcar aquí". Con `GOOGLE_MAPS_KEY` (opcional) los pasos dados dentro de la imagen también mueven el hombrecito en el mapa.
+- **Rotación en 2D**: dial, botones, deslizador y teclas Q/E.
 - **Vista 3D**: panel con ejes X/Y/Z (planta, frente, lateral, isométrica), rotación e inclinación libres, órbita automática, relieve exagerable, altura de edificios y zonas, sombreado y dirección del sol. Clic derecho + arrastrar para rotar; teclas Q/E girar y W/S inclinar.
 - **Vías**: clasifica por color avenidas, vías expresas, colectoras, calles, trochas y peatonales.
 - **3D**: edificios en 3D, relieve del terreno y zonas extruidas.

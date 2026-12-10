@@ -203,6 +203,9 @@ function cleanCategory(b) {
   };
 }
 
+/* Configuración pública del cliente (clave de navegador de Google Maps, restringida por dominio) */
+router.get('/config', (req, res) => res.json({ gmapsKey: process.env.GOOGLE_MAPS_KEY || null }));
+
 router.get('/categories', wrap(async (req, res) => {
   const { rows } = await db.query(
     `SELECT c.*, u.name AS created_by_name,
