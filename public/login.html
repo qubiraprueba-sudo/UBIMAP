@@ -7,85 +7,166 @@
   <link rel="icon" href="/img/favicon.svg">
   <link rel="stylesheet" href="/css/app.css">
   <style>
-    body { display: grid; grid-template-columns: 1.15fr 1fr; min-height: 100vh; background: #fff; }
-    .hero {
-      position: relative; overflow: hidden; color: #e6edf8; padding: 44px 56px;
-      background: radial-gradient(1200px 600px at 15% 110%, rgba(18, 181, 166, .28), transparent 60%),
-                  radial-gradient(900px 500px at 100% -10%, rgba(31, 94, 255, .35), transparent 60%), var(--navy);
-      display: flex; flex-direction: column; justify-content: space-between;
+    body {
+      display: grid; grid-template-columns: 1.18fr 1fr; min-height: 100vh;
+      background: linear-gradient(135deg, #f8fafc 0%, #eef2f7 100%);
     }
-    .hero svg.grid { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5; }
-    .hero > * { position: relative; }
-    .hero h1 { font-size: 40px; line-height: 1.1; max-width: 520px; letter-spacing: -.02em; }
-    .hero h1 span { background: linear-gradient(90deg, #7ea2ff, #3fe0cf); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    .hero p.lead { font-size: 16px; color: #a9b7cf; max-width: 480px; line-height: 1.6; margin-top: 16px; }
-    .feats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 540px; margin-top: 34px; }
-    .feat { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); }
-    .feat svg { color: #7ea2ff; margin-top: 2px; }
-    .feat b { display: block; font-size: 13.5px; color: #fff; }
-    .feat span { font-size: 12.5px; color: #93a3bf; }
-    .hero footer { font-size: 12px; color: #6f7f9c; }
-    .panel { display: flex; align-items: center; justify-content: center; padding: 40px; }
-    .form { width: 100%; max-width: 380px; }
-    .form h2 { font-size: 26px; }
-    .form p.sub { color: var(--text-2); margin: 8px 0 28px; }
-    .error-box { display: none; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 13px; margin-bottom: 14px; border: 1px solid #fecaca; }
-    .pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
-    .foot-note { margin-top: 26px; font-size: 12.5px; color: var(--text-3); text-align: center; }
-    @media (max-width: 900px) { body { grid-template-columns: 1fr; } .hero { display: none; } }
+    .hero {
+      position: relative; overflow: hidden; color: #e2e8f0; padding: 42px 54px;
+      background:
+        radial-gradient(900px 540px at 12% 108%, rgba(13, 148, 136, .30), transparent 60%),
+        radial-gradient(820px 520px at 100% -10%, rgba(37, 99, 235, .36), transparent 60%),
+        linear-gradient(160deg, #070d18 0%, #0b1424 55%, #0f1b30 100%);
+      display: flex; flex-direction: column; justify-content: space-between;
+      border-right: 1px solid rgba(255, 255, 255, .06);
+    }
+    .hero svg.grid { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .62; pointer-events: none; }
+    .hero > * { position: relative; z-index: 1; }
+    .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .hero-top .logo { color: #fff; }
+    .telemetry-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 99px;
+      background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1);
+      backdrop-filter: blur(8px); font: 500 11.5px var(--mono); color: #94a3b8;
+    }
+    .telemetry-pill .pulse {
+      width: 7px; height: 7px; border-radius: 50%; background: #2dd4bf;
+      box-shadow: 0 0 0 0 rgba(45, 212, 191, .7);
+      animation: pulse 2.2s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(45, 212, 191, .65); }
+      70% { box-shadow: 0 0 0 8px rgba(45, 212, 191, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(45, 212, 191, 0); }
+    }
+    .hero-copy { max-width: 560px; margin: 28px 0; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 99px; margin-bottom: 16px;
+      background: rgba(37, 99, 235, .16); border: 1px solid rgba(96, 165, 250, .28);
+      color: #93c5fd; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+    }
+    .hero h1 { font-size: 40px; line-height: 1.08; color: #fff; letter-spacing: -.03em; font-weight: 800; }
+    .hero h1 span {
+      background: linear-gradient(95deg, #60a5fa 0%, #2dd4bf 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero p.lead { font-size: 15.5px; color: #94a3b8; max-width: 490px; line-height: 1.65; margin-top: 16px; }
+    .feats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 30px; }
+    .feat {
+      display: flex; gap: 12px; align-items: flex-start; padding: 14px 15px;
+      border-radius: 12px; background: rgba(255, 255, 255, .04);
+      border: 1px solid rgba(255, 255, 255, .08); backdrop-filter: blur(8px);
+      transition: background .18s, border-color .18s, transform .18s;
+    }
+    .feat:hover { background: rgba(255, 255, 255, .07); border-color: rgba(147, 197, 253, .25); transform: translateY(-1px); }
+    .feat-ic {
+      width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+      display: grid; place-items: center;
+      background: rgba(37, 99, 235, .18); color: #60a5fa; border: 1px solid rgba(96, 165, 250, .2);
+    }
+    .feat b { display: block; font-size: 13.5px; color: #f8fafc; font-weight: 600; }
+    .feat span { display: block; font-size: 12px; color: #94a3b8; margin-top: 2px; line-height: 1.4; }
+    .hero footer { font-size: 12px; color: #64748b; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+    .panel {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 40px 28px; position: relative;
+    }
+    .mobile-brand { display: none; margin-bottom: 24px; }
+    .auth-card {
+      width: 100%; max-width: 416px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 34px 32px 28px;
+      box-shadow: 0 20px 48px rgba(15, 23, 42, .08), 0 2px 8px rgba(15, 23, 42, .04);
+    }
+    .form h2 { font-size: 24px; font-weight: 800; letter-spacing: -.025em; }
+    .form p.sub { color: var(--text-2); margin: 6px 0 24px; font-size: 13.5px; line-height: 1.5; }
+    .error-box {
+      display: none; align-items: center; gap: 9px;
+      padding: 10px 12px; border-radius: 9px;
+      background: #fef2f2; color: #b91c1c; font-size: 13px; font-weight: 500;
+      margin-bottom: 16px; border: 1px solid #fecaca;
+    }
+    .pw-toggle { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); color: var(--text-3); }
+    .pw-toggle:hover { color: var(--text); }
+    .foot-note {
+      margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);
+      font-size: 12.5px; color: var(--text-3); text-align: center; line-height: 1.45;
+    }
+    @media (max-width: 960px) {
+      body { grid-template-columns: 1fr; }
+      .hero { display: none; }
+      .mobile-brand { display: flex; }
+      .auth-card { padding: 28px 22px 24px; }
+    }
   </style>
 </head>
 <body>
   <section class="hero">
     <svg class="grid" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
-        <pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="rgba(255,255,255,.05)"/></pattern>
+        <pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="rgba(255,255,255,.045)"/></pattern>
+        <radialGradient id="glowB" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#3b82f6" stop-opacity=".35"/><stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/></radialGradient>
       </defs>
       <rect width="800" height="800" fill="url(#g)"/>
-      <path d="M-20 520 C 120 470, 220 560, 340 500 S 560 380, 820 430" stroke="#1f5eff" stroke-width="3" fill="none" opacity=".55" stroke-dasharray="10 8"/>
-      <path d="M90 -20 L 160 260 L 120 520 L 210 820" stroke="rgba(255,255,255,.12)" stroke-width="10" fill="none"/>
-      <path d="M-20 300 L 420 330 L 820 250" stroke="rgba(255,255,255,.1)" stroke-width="7" fill="none"/>
-      <path d="M520 -20 L 470 330 L 560 820" stroke="rgba(255,255,255,.08)" stroke-width="5" fill="none"/>
-      <polygon points="470,520 640,480 700,640 520,690" fill="rgba(220,38,38,.18)" stroke="#ef4444" stroke-width="1.5"/>
-      <polygon points="180,120 330,100 360,230 210,250" fill="rgba(22,163,74,.18)" stroke="#22c55e" stroke-width="1.5"/>
-      <circle cx="600" cy="200" r="70" fill="rgba(31,94,255,.12)" stroke="#5b8cff" stroke-dasharray="4 4"/>
-      <circle cx="600" cy="200" r="6" fill="#5b8cff"/>
-      <circle cx="340" cy="500" r="6" fill="#3fe0cf"/><circle cx="160" cy="260" r="6" fill="#f59e0b"/>
+      <circle cx="600" cy="200" r="140" fill="url(#glowB)"/>
+      <path d="M-20 520 C 120 470, 220 560, 340 500 S 560 380, 820 430" stroke="#3b82f6" stroke-width="2.5" fill="none" opacity=".65" stroke-dasharray="9 7"/>
+      <path d="M90 -20 L 160 260 L 120 520 L 210 820" stroke="rgba(255,255,255,.1)" stroke-width="9" fill="none"/>
+      <path d="M-20 300 L 420 330 L 820 250" stroke="rgba(255,255,255,.08)" stroke-width="6" fill="none"/>
+      <path d="M520 -20 L 470 330 L 560 820" stroke="rgba(255,255,255,.06)" stroke-width="4" fill="none"/>
+      <polygon points="470,520 640,480 700,640 520,690" fill="rgba(239,68,68,.14)" stroke="#ef4444" stroke-width="1.5"/>
+      <polygon points="180,120 330,100 360,230 210,250" fill="rgba(34,197,94,.14)" stroke="#22c55e" stroke-width="1.5"/>
+      <circle cx="600" cy="200" r="72" fill="rgba(59,130,246,.1)" stroke="#60a5fa" stroke-dasharray="4 4"/>
+      <circle cx="600" cy="200" r="6" fill="#60a5fa"/>
+      <circle cx="340" cy="500" r="6" fill="#2dd4bf"/>
+      <circle cx="160" cy="260" r="5" fill="#f59e0b"/>
     </svg>
-    <div class="logo"><div class="logo-mark"><i data-lucide="map-pinned"></i></div><div>UBIMAP<small>INTELIGENCIA TERRITORIAL</small></div></div>
-    <div>
+    <div class="hero-top">
+      <div class="logo"><div class="logo-mark"><i data-lucide="map-pinned"></i></div><div>UBIMAP<small>INTELIGENCIA TERRITORIAL</small></div></div>
+      <div class="telemetry-pill"><span class="pulse"></span>WGS84 · SIG DE CAMPO</div>
+    </div>
+    <div class="hero-copy">
+      <div class="eyebrow"><i data-lucide="compass" style="width:13px;height:13px"></i> Plataforma GIS de levantamiento</div>
       <h1>Sondeo y estudio de zona <span>con precisión de campo</span></h1>
-      <p class="lead">Crea proyectos, levanta negocios y viviendas, traza rutas, clasifica zonas de riesgo y oportunidad, analiza vías en 3D y entrega planos listos para imprimir.</p>
+      <p class="lead">Crea proyectos, levanta negocios y viviendas, optimiza rutas de reparto, clasifica zonas de riesgo, analiza vías en 3D y genera planos listos para imprimir.</p>
       <div class="feats">
-        <div class="feat"><i data-lucide="store"></i><div><b>Puntos de interés</b><span>Negocios, viviendas, competencia</span></div></div>
-        <div class="feat"><i data-lucide="route"></i><div><b>Rutas</b><span>Manuales o calculadas por vías</span></div></div>
-        <div class="feat"><i data-lucide="shield-alert"></i><div><b>Zonificación</b><span>Zonas rojas, amarillas y verdes</span></div></div>
-        <div class="feat"><i data-lucide="box"></i><div><b>Vista 3D y planos</b><span>Edificios, relieve e impresión</span></div></div>
+        <div class="feat"><div class="feat-ic"><i data-lucide="store"></i></div><div><b>Puntos de interés</b><span>Negocios, viviendas y competencia</span></div></div>
+        <div class="feat"><div class="feat-ic"><i data-lucide="route"></i></div><div><b>Rutas y reparto</b><span>Manuales, automáticas y TSP</span></div></div>
+        <div class="feat"><div class="feat-ic"><i data-lucide="shield-alert"></i></div><div><b>Zonificación</b><span>Zonas rojas, amarillas y verdes</span></div></div>
+        <div class="feat"><div class="feat-ic"><i data-lucide="box"></i></div><div><b>Vista 3D y planos</b><span>Edificios, relieve e impresión</span></div></div>
       </div>
     </div>
-    <footer>© <span id="yr"></span> UBIMAP · Datos cartográficos © colaboradores de OpenStreetMap</footer>
+    <footer>
+      <span>© <span id="yr"></span> UBIMAP · Cartografía © OpenStreetMap</span>
+      <span class="mono" style="font-size:11px;opacity:.75">v1.0 · WebGL SIG</span>
+    </footer>
   </section>
 
   <main class="panel">
-    <form class="form" id="loginForm" autocomplete="on">
-      <h2>Iniciar sesión</h2>
-      <p class="sub">Ingresa con tu cuenta para acceder a tus proyectos.</p>
-      <div class="error-box" id="err"><i data-lucide="circle-alert"></i><span></span></div>
-      <div class="field">
-        <label for="email">Correo electrónico</label>
-        <div class="input-icon"><i data-lucide="mail"></i><input class="input" id="email" type="email" required autocomplete="username" placeholder="nombre@empresa.com"></div>
-      </div>
-      <div class="field">
-        <label for="password">Contraseña</label>
-        <div class="input-icon" style="position:relative">
-          <i data-lucide="lock"></i>
-          <input class="input" id="password" type="password" required autocomplete="current-password" placeholder="••••••••" style="padding-right:44px">
-          <button type="button" class="btn btn-ghost btn-sm btn-icon pw-toggle" id="pwToggle" aria-label="Mostrar contraseña"><i data-lucide="eye"></i></button>
+    <div class="logo mobile-brand"><div class="logo-mark"><i data-lucide="map-pinned"></i></div><div>UBIMAP<small>INTELIGENCIA TERRITORIAL</small></div></div>
+    <div class="auth-card">
+      <form class="form" id="loginForm" autocomplete="on">
+        <h2>Iniciar sesión</h2>
+        <p class="sub">Ingresa con tu cuenta corporativa para acceder a tus proyectos territoriales.</p>
+        <div class="error-box" id="err"><i data-lucide="circle-alert"></i><span></span></div>
+        <div class="field">
+          <label for="email">Correo electrónico</label>
+          <div class="input-icon"><i data-lucide="mail"></i><input class="input" id="email" type="email" required autocomplete="username" placeholder="nombre@empresa.com"></div>
         </div>
-      </div>
-      <button class="btn btn-primary btn-block" id="submit" style="height:44px;margin-top:6px">Ingresar <i data-lucide="arrow-right"></i></button>
-      <p class="foot-note">¿No tienes cuenta? Solicítala al administrador de UBIMAP.</p>
-    </form>
+        <div class="field">
+          <label for="password">Contraseña</label>
+          <div class="input-icon" style="position:relative">
+            <i data-lucide="lock"></i>
+            <input class="input" id="password" type="password" required autocomplete="current-password" placeholder="••••••••" style="padding-right:42px">
+            <button type="button" class="btn btn-ghost btn-sm btn-icon pw-toggle" id="pwToggle" aria-label="Mostrar contraseña"><i data-lucide="eye"></i></button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-block" id="submit" style="height:42px;margin-top:8px">Ingresar <i data-lucide="arrow-right"></i></button>
+        <p class="foot-note">¿No tienes cuenta? Solicita el acceso al administrador de UBIMAP.</p>
+      </form>
+    </div>
   </main>
 
   <script src="/vendor/lucide.min.js"></script>
@@ -94,14 +175,20 @@
     icons();
     document.getElementById('yr').textContent = new Date().getFullYear();
     const err = document.getElementById('err');
-    document.getElementById('pwToggle').onclick = () => {
+    const pwBtn = document.getElementById('pwToggle');
+    pwBtn.onclick = () => {
       const p = document.getElementById('password');
-      p.type = p.type === 'password' ? 'text' : 'password';
+      const show = p.type === 'password';
+      p.type = show ? 'text' : 'password';
+      pwBtn.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      pwBtn.innerHTML = `<i data-lucide="${show ? 'eye-off' : 'eye'}"></i>`;
+      icons(pwBtn);
     };
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('submit');
       btn.disabled = true; err.style.display = 'none';
+      btn.innerHTML = '<span class="spinner" style="width:16px;height:16px;border-color:rgba(255,255,255,.3);border-top-color:#fff"></span> Ingresando…';
       try {
         await API.post('/auth/login', { email: email.value, password: password.value });
         location.href = '/';
@@ -109,6 +196,8 @@
         err.querySelector('span').textContent = ex.message;
         err.style.display = 'flex';
         btn.disabled = false;
+        btn.innerHTML = 'Ingresar <i data-lucide="arrow-right"></i>';
+        icons(btn);
       }
     });
   </script>

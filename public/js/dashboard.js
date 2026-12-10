@@ -1,6 +1,7 @@
 let ME = null;
 let PROJECTS = [];
 let statusFilter = '';
+let sortMode = 'updated';
 
 const STATUS = {
   activo: ['Activo', 'green'],
@@ -24,6 +25,15 @@ function tileThumb(lng, lat, z = 15) {
   return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
 }
 
+function toggleMobileNav(open) {
+  const side = document.getElementById('sidebar');
+  const bd = document.getElementById('sideBackdrop');
+  if (!side || !bd) return;
+  const next = open ?? !side.classList.contains('open');
+  side.classList.toggle('open', next);
+  bd.classList.toggle('on', next);
+}
+
 async function init() {
   icons();
   ME = await API.get('/auth/me');
@@ -34,13 +44,18 @@ async function init() {
 
   document.getElementById('logout').onclick = async () => { await API.post('/auth/logout'); location.href = '/login'; };
   document.getElementById('newProject').onclick = newProjectWizard;
+  document.getElementById('mobNewProject')?.addEventListener('click', newProjectWizard);
+  document.getElementById('menuToggle')?.addEventListener('click', () => toggleMobileNav());
+  document.getElementById('sideBackdrop')?.addEventListener('click', () => toggleMobileNav(false));
+
   document.getElementById('filter').oninput = render;
+  document.getElementById('sortBy').onchange = (e) => { sortMode = e.target.value; render(); };
   document.querySelectorAll('#statusSeg button').forEach((b) => b.onclick = () => {
     document.querySelectorAll('#statusSeg button').forEach((x) => x.classList.toggle('on', x === b));
     statusFilter = b.dataset.s; render();
   });
-  document.querySelectorAll('.nav a[data-view]').forEach((a) => a.onclick = () => showView(a.dataset.view));
-  document.getElementById('navPassword').onclick = changePassword;
+  document.querySelectorAll('.nav a[data-view]').forEach((a) => a.onclick = () => { showView(a.dataset.view); toggleMobileNav(false); });
+  document.getElementById('navPassword').onclick = () => { toggleMobileNav(false); changePassword(); };
   document.getElementById('newUser').onclick = newUser;
 
   await loadProjects();
@@ -59,9 +74,9 @@ async function loadProjects() {
   const sum = (k) => PROJECTS.reduce((a, p) => a + (p[k] || 0), 0);
   document.getElementById('navCount').textContent = PROJECTS.length;
   document.getElementById('kProjects').textContent = PROJECTS.filter((p) => p.status === 'activo').length;
-  document.getElementById('kPois').textContent = sum('poi_count');
-  document.getElementById('kZones').textContent = sum('zone_count');
-  document.getElementById('kRoutes').textContent = sum('route_count');
+  document.getElementById('kPois').textContent = sum('poi_count').toLocaleString('es-PE');
+  document.getElementById('kZones').textContent = sum('zone_count').toLocaleString('es-PE');
+  document.getElementById('kRoutes').textContent = sum('route_count').toLocaleString('es-PE');
   render();
 }
 
@@ -70,30 +85,40 @@ function render() {
   const list = PROJECTS.filter((p) =>
     (!statusFilter || p.status === statusFilter) &&
     (!q || [p.name, p.code, p.client, p.location_name].some((v) => (v || '').toLowerCase().includes(q))));
+
+  list.sort((a, b) => {
+    if (sortMode === 'name') return (a.name || '').localeCompare(b.name || '', 'es');
+    if (sortMode === 'features') return (b.feature_count || 0) - (a.feature_count || 0);
+    return new Date(b.updated_at) - new Date(a.updated_at);
+  });
+
   const grid = document.getElementById('grid');
   const cards = list.map((p) => {
     const [st, cls] = STATUS[p.status] || STATUS.activo;
     const purpose = PURPOSES.find((x) => x.id === p.purpose);
     return `
     <article class="card pcard" data-id="${p.id}">
-      <div class="thumb" style="background-image:url('${tileThumb(p.center_lng, p.center_lat)}')">
+      <div class="thumb">
+        <div class="thumb-bg" style="background-image:url('${tileThumb(p.center_lng, p.center_lat)}')"></div>
         <span class="badge ${cls}"><span class="dot"></span>${st}</span>
-        <span class="code">${esc(p.code || '')}</span>
+        <span class="open-pill">Abrir mapa <i data-lucide="arrow-up-right"></i></span>
+        ${p.code ? `<span class="code">${esc(p.code)}</span>` : ''}
+        ${purpose ? `<span class="purpose-tag"><i data-lucide="${purpose.icon}"></i>${esc(purpose.name)}</span>` : ''}
       </div>
       <div class="body">
         <h3>${esc(p.name)}</h3>
         <div class="loc"><i data-lucide="map-pin"></i>${esc(p.location_name || `${p.center_lat.toFixed(4)}, ${p.center_lng.toFixed(4)}`)}</div>
-        ${p.client || purpose ? `<div class="loc" style="margin-top:4px"><i data-lucide="${purpose ? purpose.icon : 'briefcase'}"></i>${esc([purpose?.name, p.client].filter(Boolean).join(' · '))}</div>` : ''}
+        ${p.client ? `<div class="loc" style="margin-top:4px"><i data-lucide="briefcase"></i>${esc(p.client)}</div>` : ''}
       </div>
       <div class="stats">
         <span title="Puntos"><i data-lucide="map-pin"></i>${p.poi_count}</span>
         <span title="Zonas"><i data-lucide="hexagon"></i>${p.zone_count}</span>
         <span title="Rutas"><i data-lucide="route"></i>${p.route_count}</span>
-        <span title="Total de elementos" style="margin-left:auto"><i data-lucide="layers"></i>${p.feature_count}</span>
+        <span title="Total de elementos"><i data-lucide="layers"></i>${p.feature_count}</span>
       </div>
       <div class="foot">
         <span>Actualizado ${fmtDate(p.updated_at)}${ME.role === 'admin' && p.owner_id !== ME.id ? ' · ' + esc(p.owner_name) : ''}</span>
-        <span>
+        <span class="foot-actions">
           <button class="btn btn-ghost btn-sm btn-icon" data-edit="${p.id}" title="Editar datos"><i data-lucide="pencil"></i></button>
           <button class="btn btn-ghost btn-sm btn-icon btn-danger" data-del="${p.id}" title="Eliminar"><i data-lucide="trash-2"></i></button>
         </span>
@@ -101,9 +126,9 @@ function render() {
     </article>`;
   });
   grid.innerHTML = `
-    <button class="card new-card" id="newCard"><div class="plus"><i data-lucide="map-plus"></i></div>Crear nuevo proyecto<span class="subtle" style="font-weight:400;font-size:12.5px">Define el área de estudio para empezar a mapear</span></button>
+    <button class="card new-card" id="newCard"><div class="plus"><i data-lucide="map-plus"></i></div>Crear nuevo proyecto<span class="subtle" style="font-weight:400;font-size:12.5px;max-width:220px">Define el área de estudio para empezar a mapear</span></button>
     ${cards.join('')}`;
-  if (!list.length && PROJECTS.length) grid.insertAdjacentHTML('beforeend', '<div class="empty" style="grid-column:1/-1">No hay proyectos que coincidan con la búsqueda.</div>');
+  if (!list.length && PROJECTS.length) grid.insertAdjacentHTML('beforeend', '<div class="empty" style="grid-column:1/-1"><i data-lucide="search-x"></i><h4>Sin coincidencias</h4><p>No hay proyectos que coincidan con los filtros actuales.</p></div>');
   icons(grid);
   document.getElementById('newCard').onclick = newProjectWizard;
   grid.querySelectorAll('.pcard').forEach((c) => c.onclick = (e) => {
@@ -168,7 +193,7 @@ function newProjectWizard() {
 
   const setCenter = async (lng, lat, name) => {
     center = [lng, lat];
-    if (!marker) marker = new maplibregl.Marker({ color: '#1f5eff', draggable: true }).setLngLat(center).addTo(map)
+    if (!marker) marker = new maplibregl.Marker({ color: '#2563eb', draggable: true }).setLngLat(center).addTo(map)
       .on('dragend', () => { const l = marker.getLngLat(); setCenter(l.lng, l.lat); });
     else marker.setLngLat(center);
     root.querySelector('#pickTxt').textContent = name || 'Obteniendo dirección…';
@@ -272,10 +297,10 @@ async function loadUsers() {
   const tb = document.getElementById('usersBody');
   tb.innerHTML = users.map((u) => `
     <tr>
-      <td><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:30px;height:30px;font-size:11px">${esc(u.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</div><b>${esc(u.name)}</b></div></td>
+      <td><div style="display:flex;align-items:center;gap:10px"><div class="avatar" style="width:32px;height:32px;font-size:11px;border-radius:9px">${esc(u.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</div><b>${esc(u.name)}</b></div></td>
       <td class="muted">${esc(u.email)}</td>
       <td><span class="badge ${u.role === 'admin' ? 'blue' : 'gray'}">${u.role}</span></td>
-      <td>${u.project_count}</td>
+      <td><span class="mono">${u.project_count}</span></td>
       <td class="muted">${u.last_login ? fmtDateTime(u.last_login) : '—'}</td>
       <td><span class="badge ${u.active ? 'green' : 'red'}"><span class="dot"></span>${u.active ? 'Activo' : 'Inactivo'}</span></td>
       <td style="text-align:right;white-space:nowrap">

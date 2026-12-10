@@ -23,6 +23,8 @@ async function main() {
   let [W, H] = PAPER[opts.paper] || PAPER.A4;
   if (opts.orientation === 'portrait') [W, H] = [H, W];
   document.getElementById('pageSize').textContent = `@page { size: ${W}mm ${H}mm; margin: 0; } .sheet { width: ${W}mm; height: ${H}mm; }`;
+  const chip = document.getElementById('paperChip');
+  if (chip) chip.textContent = `${opts.paper === 'letter' ? 'Carta' : opts.paper === 'legal' ? 'Oficio' : opts.paper} · ${opts.orientation === 'portrait' ? 'Vertical' : 'Horizontal'}`;
 
   const today = new Date().toLocaleDateString('es-PE', { day: '2-digit', month: 'long', year: 'numeric' });
   const header = (sub) => `

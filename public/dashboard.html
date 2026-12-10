@@ -10,7 +10,14 @@
   <link rel="stylesheet" href="/css/dashboard.css">
 </head>
 <body>
-  <aside class="side">
+  <div class="mob-bar">
+    <button class="btn btn-ghost btn-sm btn-icon" id="menuToggle" aria-label="Abrir menú"><i data-lucide="menu"></i></button>
+    <div class="logo"><div class="logo-mark" style="width:30px;height:30px;border-radius:8px"><i data-lucide="map-pinned"></i></div><div>UBIMAP</div></div>
+    <button class="btn btn-primary btn-sm" id="mobNewProject"><i data-lucide="plus"></i> Nuevo</button>
+  </div>
+  <div class="side-backdrop" id="sideBackdrop"></div>
+
+  <aside class="side" id="sidebar">
     <div class="logo"><div class="logo-mark"><i data-lucide="map-pinned"></i></div><div>UBIMAP<small>INTELIGENCIA TERRITORIAL</small></div></div>
     <div class="nav-title">Espacio de trabajo</div>
     <nav class="nav">
@@ -18,6 +25,10 @@
       <a data-view="users" id="navUsers" class="hidden"><i data-lucide="users"></i> Usuarios</a>
       <a id="navPassword"><i data-lucide="key-round"></i> Cambiar contraseña</a>
     </nav>
+    <div class="side-hint">
+      <div class="side-hint-t"><i data-lucide="compass"></i> Flujo GIS</div>
+      <p>Crea un proyecto para fijar tu zona de estudio y acceder al editor 2D/3D, rutas y planos.</p>
+    </div>
     <div class="me">
       <div class="avatar" id="meAvatar">?</div>
       <div class="who"><b id="meName">…</b><span id="meRole"></span></div>
@@ -29,20 +40,44 @@
     <!-- Vista proyectos -->
     <section id="viewProjects">
       <div class="page-head">
-        <div><h1>Proyectos de sondeo</h1><p>Crea un proyecto para habilitar el mapeo y estudio de zona.</p></div>
+        <div>
+          <span class="page-kicker">Panel territorial</span>
+          <h1>Proyectos de sondeo</h1>
+          <p>Administra tus áreas de estudio, levantamientos de campo y análisis de rutas.</p>
+        </div>
         <button class="btn btn-primary" id="newProject"><i data-lucide="plus"></i> Nuevo proyecto</button>
       </div>
       <div class="kpis">
-        <div class="card kpi"><div class="ic" style="background:#eef3ff;color:#1f5eff"><i data-lucide="folder-open"></i></div><div><b id="kProjects">0</b><span>Proyectos activos</span></div></div>
-        <div class="card kpi"><div class="ic" style="background:#fff4e0;color:#d97706"><i data-lucide="map-pin"></i></div><div><b id="kPois">0</b><span>Puntos levantados</span></div></div>
-        <div class="card kpi"><div class="ic" style="background:#fdecec;color:#dc2626"><i data-lucide="shield-alert"></i></div><div><b id="kZones">0</b><span>Zonas clasificadas</span></div></div>
-        <div class="card kpi"><div class="ic" style="background:#e6f7f5;color:#0d9488"><i data-lucide="route"></i></div><div><b id="kRoutes">0</b><span>Rutas trazadas</span></div></div>
+        <div class="card kpi">
+          <div class="ic" style="background:linear-gradient(135deg,#eff6ff,#dbeafe);color:#2563eb"><i data-lucide="folder-open"></i></div>
+          <div><b id="kProjects">0</b><span>Proyectos activos</span></div>
+        </div>
+        <div class="card kpi">
+          <div class="ic" style="background:linear-gradient(135deg,#fffbeb,#fef3c7);color:#d97706"><i data-lucide="map-pin"></i></div>
+          <div><b id="kPois">0</b><span>Puntos levantados</span></div>
+        </div>
+        <div class="card kpi">
+          <div class="ic" style="background:linear-gradient(135deg,#fef2f2,#fee2e2);color:#dc2626"><i data-lucide="shield-alert"></i></div>
+          <div><b id="kZones">0</b><span>Zonas clasificadas</span></div>
+        </div>
+        <div class="card kpi">
+          <div class="ic" style="background:linear-gradient(135deg,#f0fdfa,#ccfbf1);color:#0d9488"><i data-lucide="route"></i></div>
+          <div><b id="kRoutes">0</b><span>Rutas trazadas</span></div>
+        </div>
       </div>
       <div class="toolbar">
-        <div class="input-icon"><i data-lucide="search"></i><input class="input" id="filter" placeholder="Buscar por nombre, código, cliente o ubicación…"></div>
+        <div class="input-icon">
+          <i data-lucide="search"></i>
+          <input class="input" id="filter" placeholder="Buscar por nombre, código, cliente o ubicación…">
+        </div>
         <div class="seg" id="statusSeg">
           <button data-s="" class="on">Todos</button><button data-s="activo">Activos</button><button data-s="en_revision">En revisión</button><button data-s="cerrado">Cerrados</button>
         </div>
+        <select class="input sort-sel" id="sortBy" title="Ordenar proyectos">
+          <option value="updated">Más recientes</option>
+          <option value="name">Nombre (A–Z)</option>
+          <option value="features">Más elementos</option>
+        </select>
       </div>
       <div class="grid" id="grid"></div>
     </section>
@@ -50,11 +85,18 @@
     <!-- Vista usuarios -->
     <section id="viewUsers" class="hidden">
       <div class="page-head">
-        <div><h1>Usuarios</h1><p>Gestiona quién puede acceder a UBIMAP.</p></div>
+        <div>
+          <span class="page-kicker">Administración</span>
+          <h1>Usuarios y accesos</h1>
+          <p>Gestiona quién puede crear proyectos y operar en UBIMAP.</p>
+        </div>
         <button class="btn btn-primary" id="newUser"><i data-lucide="user-plus"></i> Nuevo usuario</button>
       </div>
-      <div class="card" style="overflow:hidden">
-        <table class="table"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Proyectos</th><th>Último ingreso</th><th>Estado</th><th></th></tr></thead><tbody id="usersBody"></tbody></table>
+      <div class="card table-card">
+        <table class="table">
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Proyectos</th><th>Último ingreso</th><th>Estado</th><th></th></tr></thead>
+          <tbody id="usersBody"></tbody>
+        </table>
       </div>
     </section>
   </main>

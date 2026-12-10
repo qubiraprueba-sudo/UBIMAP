@@ -495,7 +495,7 @@ function renderDetail() {
       <div class="field"><label>${f.kind === 'note' ? 'Contenido' : 'Observaciones'}</label><textarea class="input" id="dDesc">${esc(f.description || '')}</textarea></div>
       <div class="field"><label style="display:flex;justify-content:space-between;align-items:center">Atributos adicionales <button class="btn btn-ghost btn-sm" id="addAttr"><i data-lucide="plus"></i> Agregar</button></label>
         <div class="attrs" id="attrs">${custom.map(([k, v]) => attrRow(k, v)).join('')}</div></div>
-      <dl class="kv" style="margin-top:6px">${metricRows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      <dl class="kv" style="margin-top:8px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px">${metricRows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       ${f.kind === 'route' ? routeSheetHTML(f) : ''}
       ${f.kind === 'poi' ? nearbyHTML(f) : ''}
       ${['zone', 'radius', 'route'].includes(f.kind) ? `<div class="btn-col" style="margin-top:14px">
@@ -504,9 +504,9 @@ function renderDetail() {
         ${f.kind !== 'route' ? `<button class="btn btn-sm" id="dInside"><i data-lucide="map-pin"></i> ${S.features.filter((x) => x.kind === 'poi' && turf.booleanPointInPolygon(x.geometry.coordinates, f.geometry)).length} puntos dentro de la zona</button>` : ''}
       </div>` : ''}
       ${(f.kind === 'zone' || f.kind === 'radius') ? `
-        <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px">
-          <h4 style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">Estudio de zona
-            <button class="btn btn-sm" id="dStudy"><i data-lucide="scan-search"></i> ${p.estudio ? 'Actualizar' : 'Analizar'}</button></h4>
+      <div style="margin-top:16px;border-top:1px solid var(--border);padding-top:14px">
+        <h4 style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center">Estudio de zona
+          <button class="btn btn-sm" id="dStudy"><i data-lucide="scan-search"></i> ${p.estudio ? 'Actualizar' : 'Analizar'}</button></h4>
           ${S.lastStudy?.featureId === f.id ? '<button class="btn btn-sm btn-block" id="dImport" style="margin-bottom:12px"><i data-lucide="download"></i> Agregar negocios encontrados como puntos</button>' : ''}
           ${p.estudio ? UBMA.render(p.estudio) : '<p class="subtle" style="font-size:12.5px;margin:0">Analiza vías, avenidas, estado de pistas, negocios y edificaciones dentro de esta zona.</p>'}
         </div>` : ''}
@@ -712,7 +712,7 @@ function renderList() {
   const LF = S.listFilter;
   if (!S.features.length) {
     list.innerHTML = `<div class="empty"><i data-lucide="map-pinned"></i><h4>Proyecto listo para mapear</h4><p class="subtle" style="font-size:13px">Usa las herramientas de la izquierda para marcar negocios, viviendas, rutas y zonas.</p>
-      <div class="btn-col" style="max-width:220px;margin:14px auto 0"><button class="btn btn-sm" data-t="poi"><i data-lucide="map-pin-plus"></i> Marcar un punto</button><button class="btn btn-sm" data-t="zone"><i data-lucide="pentagon"></i> Dibujar una zona</button><button class="btn btn-sm" data-t="analyze"><i data-lucide="scan-search"></i> Estudiar el área</button></div></div>`;
+      <div class="btn-col" style="width:100%;max-width:228px;margin:12px auto 0"><button class="btn btn-sm btn-primary" style="justify-content:center" data-t="poi"><i data-lucide="map-pin-plus"></i> Marcar un punto</button><button class="btn btn-sm" style="justify-content:center" data-t="zone"><i data-lucide="pentagon"></i> Dibujar una zona</button><button class="btn btn-sm" style="justify-content:center" data-t="analyze"><i data-lucide="scan-search"></i> Estudiar el área</button></div></div>`;
     icons(list);
     list.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => setTool(b.dataset.t));
     return;
@@ -802,7 +802,7 @@ async function renderProject() {
   box.innerHTML = `
     <div class="sec">
       <h4>Datos del proyecto</h4>
-      <dl class="kv">
+      <dl class="kv" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:11px 13px">
         <dt>Código</dt><dd class="mono">${esc(p.code || '—')}</dd>
         <dt>Tipo</dt><dd>${esc(PURP[p.purpose] || '—')}</dd>
         <dt>Cliente</dt><dd>${esc(p.client || '—')}</dd>

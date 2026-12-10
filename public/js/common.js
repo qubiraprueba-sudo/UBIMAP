@@ -38,7 +38,7 @@ function toast(msg, type = 'info', ms = 3200) {
   el.innerHTML = `<i data-lucide="${ic}"></i><span>${esc(msg)}</span>`;
   box.appendChild(el);
   icons(el);
-  setTimeout(() => { el.style.transition = 'opacity .25s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 260); }, ms);
+  setTimeout(() => { el.style.transition = 'opacity .22s ease, transform .22s ease'; el.style.opacity = '0'; el.style.transform = 'translateY(6px)'; setTimeout(() => el.remove(), 240); }, ms);
 }
 
 /* Modal simple: devuelve { el, close } */

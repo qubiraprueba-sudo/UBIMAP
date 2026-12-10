@@ -160,13 +160,13 @@ UBMA.render = (r) => {
       <div class="track"><div class="fill" style="width:${(r.roads.byClass[c.id] / maxR) * 100}%;background:${c.color}"></div></div></div>`).join('') || '<p class="subtle">Sin vías registradas en el área.</p>'}
     </div>
     <h4 style="margin:14px 0 8px">Estado de las pistas</h4>
-    <div class="track" style="display:flex;height:10px;border-radius:5px;overflow:hidden;background:#edf1f7">
-      <div style="width:${(s.paved / sT) * 100}%;background:#334155"></div><div style="width:${(s.unpaved / sT) * 100}%;background:#b45309"></div><div style="width:${(s.unknown / sT) * 100}%;background:#cbd5e1"></div>
+    <div class="track" style="display:flex;height:10px;border-radius:99px;overflow:hidden;background:#e2e8f0;gap:1px">
+      <div style="width:${(s.paved / sT) * 100}%;background:#334155"></div><div style="width:${(s.unpaved / sT) * 100}%;background:#d97706"></div><div style="width:${(s.unknown / sT) * 100}%;background:#cbd5e1"></div>
     </div>
-    <div style="display:flex;gap:12px;font-size:11.5px;margin-top:6px;color:var(--text-2);flex-wrap:wrap">
-      <span><i class="dot" style="color:#334155"></i> Asfaltado ${fmtDist(s.paved)}</span>
-      <span><i class="dot" style="color:#b45309"></i> Sin asfaltar ${fmtDist(s.unpaved)}</span>
-      <span><i class="dot" style="color:#cbd5e1"></i> Sin dato ${fmtDist(s.unknown)}</span>
+    <div style="display:flex;gap:12px;font-size:11.5px;margin-top:7px;color:var(--text-2);flex-wrap:wrap">
+      <span style="display:inline-flex;align-items:center;gap:5px"><i class="dot" style="color:#334155"></i> Asfaltado <b>${fmtDist(s.paved)}</b></span>
+      <span style="display:inline-flex;align-items:center;gap:5px"><i class="dot" style="color:#d97706"></i> Sin asfaltar <b>${fmtDist(s.unpaved)}</b></span>
+      <span style="display:inline-flex;align-items:center;gap:5px"><i class="dot" style="color:#94a3b8"></i> Sin dato <b>${fmtDist(s.unknown)}</b></span>
     </div>
     ${r.roads.oneway_m ? `<div class="subtle" style="font-size:11.5px;margin-top:6px">Vías de un solo sentido: ${fmtDist(r.roads.oneway_m)} · Con alumbrado registrado: ${fmtDist(r.roads.lit_m)}</div>` : ''}
     ${r.roads.named?.length ? `<h4 style="margin:14px 0 8px">Avenidas y vías principales</h4>

@@ -41,12 +41,12 @@ function categoryDialog(kind, onDone, existing) {
           <input type="color" id="cColor" value="${color}" title="Otro color" style="width:34px;height:28px;border:none;background:none;cursor:pointer;padding:0">
         </div></div>
       <div class="field"><label>Ícono${kind === 'poi' ? '' : ' (opcional)'}</label>
-        <div id="cIcons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px;max-height:170px;overflow:auto;padding:2px;border:1px solid var(--border);border-radius:8px">
+        <div id="cIcons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:5px;max-height:176px;overflow:auto;padding:6px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)">
           ${CAT_ICONS.map((n) => `<button type="button" data-ic="${n}" title="${n}" style="height:34px;border-radius:7px;border:1.5px solid ${n === icon ? 'var(--primary)' : 'transparent'};background:${n === icon ? 'var(--primary-50)' : 'transparent'};cursor:pointer;display:grid;place-items:center;color:var(--text-2)">${svgIcon(n, 17)}</button>`).join('')}
         </div></div>
       ${kind === 'route' ? `<label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="cDash" ${existing?.dash ? 'checked' : ''}> Línea discontinua</label>` : ''}
-      <div style="display:flex;align-items:center;gap:10px;padding:10px;border:1px dashed var(--border);border-radius:8px">
-        <span class="subtle" style="font-size:12px">Vista previa</span>
+      <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px dashed var(--border-strong);border-radius:10px;background:var(--surface-2)">
+        <span class="subtle" style="font-size:12px;font-weight:600">Vista previa</span>
         <span id="cPrev" class="cat-opt on" style="pointer-events:none"></span>
       </div>`,
     foot: `<button class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="cOk"><i data-lucide="check"></i> ${existing ? 'Guardar cambios' : 'Crear categoría'}</button>`,
@@ -107,9 +107,9 @@ async function manageCatsDialog() {
     const body = m.el.querySelector('#mcBody');
     body.innerHTML = Object.keys(KIND_LABEL).map((k) => {
       const own = UBM.CATS[k].filter((c) => c.custom);
-      return `<div style="margin-bottom:16px">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-          <h4 style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin:0">${KIND_LABEL[k]} <span class="subtle">· ${BASE_CATS[k].length} de serie${own.length ? ` + ${own.length} propias` : ''}</span></h4>
+      return `<div style="margin-bottom:14px;padding:12px 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2)">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <h4 style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin:0">${KIND_LABEL[k]} <span class="subtle" style="font-weight:500;text-transform:none;letter-spacing:0">· ${BASE_CATS[k].length} de serie${own.length ? ` + ${own.length} propias` : ''}</span></h4>
           <button class="btn btn-sm" data-add="${k}"><i data-lucide="plus"></i> Nueva</button>
         </div>
         ${own.length ? own.map((c) => {
