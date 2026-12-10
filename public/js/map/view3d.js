@@ -165,9 +165,71 @@ function v3StopOrbit() {
   const b = $('#v3Orbit'); if (b) { b.innerHTML = '<i data-lucide="orbit"></i>'; b.classList.remove('on'); icons(b); }
 }
 
+/* ---------- Rotación en 2D: dial que se arrastra, botones y deslizador ---------- */
+function r2Panel() {
+  let el = $('#r2');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'r2'; el.className = 'r2';
+    document.querySelector('.map-wrap').appendChild(el);
+  }
+  el.innerHTML = `
+    <div class="r2-dial" id="r2Dial" title="Arrastra en círculo para rotar el mapa · doble clic: norte arriba">
+      <svg viewBox="-50 -50 100 100" width="84" height="84">
+        <circle r="46" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.18)"/>
+        <g id="r2Ticks"></g>
+        <g id="r2Needle"><path d="M0 -36 L7 0 L0 -6 L-7 0 Z" fill="#e5484d"/><path d="M0 36 L7 0 L0 6 L-7 0 Z" fill="#c4d1e6"/></g>
+        <circle r="3" fill="#fff"/>
+      </svg>
+    </div>
+    <div class="r2-side">
+      <div class="r2-deg"><span>Rotación</span><b id="r2B">0°</b></div>
+      <div class="r2-btns">
+        <button class="v3-ic" id="r2L" title="Girar a la izquierda 15° (Q)"><i data-lucide="rotate-ccw"></i></button>
+        <button class="v3-ic" id="r2N" title="Norte arriba"><i data-lucide="compass"></i></button>
+        <button class="v3-ic" id="r2R" title="Girar a la derecha 15° (E)"><i data-lucide="rotate-cw"></i></button>
+      </div>
+      <input type="range" id="r2s" min="-180" max="180" step="1" title="Rotación">
+    </div>`;
+  icons(el);
+  el.querySelector('#r2Ticks').innerHTML = ['N', 'E', 'S', 'O'].map((t, i) => {
+    const a = (i * 90 * Math.PI) / 180, x = Math.sin(a) * 40, y = -Math.cos(a) * 40;
+    return `<text x="${x}" y="${y + 3.5}" text-anchor="middle" font-size="10" font-weight="700" fill="${t === 'N' ? '#ff8a8e' : '#93a3bd'}" font-family="Inter,sans-serif">${t}</text>`;
+  }).join('');
+  const rot = (d) => S.map.easeTo({ bearing: S.map.getBearing() + d, duration: 400 });
+  el.querySelector('#r2L').onclick = () => rot(-15);
+  el.querySelector('#r2R').onclick = () => rot(15);
+  el.querySelector('#r2N').onclick = () => S.map.easeTo({ bearing: 0, duration: 600 });
+  el.querySelector('#r2s').oninput = (e) => S.map.setBearing(+e.target.value);
+  // Arrastrar el dial: el ángulo del puntero define la rotación
+  const dial = el.querySelector('#r2Dial');
+  let drag = null;
+  const ang = (e) => { const r = dial.getBoundingClientRect(); return (Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180) / Math.PI; };
+  dial.onpointerdown = (e) => { drag = { a0: ang(e), b0: S.map.getBearing() }; dial.setPointerCapture(e.pointerId); dial.classList.add('drag'); };
+  dial.onpointermove = (e) => { if (drag) S.map.setBearing(drag.b0 - (ang(e) - drag.a0)); };
+  dial.onpointerup = dial.onpointercancel = () => { drag = null; dial.classList.remove('drag'); };
+  dial.ondblclick = () => S.map.easeTo({ bearing: 0, duration: 600 });
+  el.classList.toggle('hidden', !!S.is3d);
+  r2Update();
+}
+function r2Update() {
+  const n = $('#r2Needle'); if (!n) return;
+  const b = S.map.getBearing();
+  n.setAttribute('transform', `rotate(${-b})`);
+  $('#r2Ticks').setAttribute('transform', `rotate(${-b})`);
+  $('#r2B').textContent = `${Math.round(b)}°`;
+  const s = $('#r2s'); if (document.activeElement !== s) s.value = Math.round(b);
+}
+/* En 2D se puede rotar pero no inclinar */
+function v3Mode2D(on) {
+  S.map.setMaxPitch(on ? 0 : 85);
+  $('#r2')?.classList.toggle('hidden', !on);
+}
+
 function v3Init() {
   const map = S.map;
   map.on('rotate', v3Update);
+  map.on('rotate', r2Update);
   map.on('pitch', v3Update);
   map.on('moveend', v3Elev);
   map.on('idle', v3Elev);
@@ -181,12 +243,14 @@ function v3Init() {
     if (z != null) $('#coords').textContent += `  ·  ${Math.round(z)} m s.n.m.`;
   });
   document.addEventListener('keydown', (e) => {
-    if (!S.is3d || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select') || document.querySelector('.modal-backdrop')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select') || document.querySelector('.modal-backdrop')) return;
     const k = e.key.toLowerCase();
     if (k === 'q') V3.rot(-15); else if (k === 'e') V3.rot(15);
-    else if (k === 'w') V3.tilt(10); else if (k === 's') V3.tilt(-10);
+    else if (S.is3d && k === 'w') V3.tilt(10); else if (S.is3d && k === 's') V3.tilt(-10);
     else return;
     e.preventDefault();
   });
   v3Panel();
+  r2Panel();
+  if (!S.is3d) v3Mode2D(true);
 }

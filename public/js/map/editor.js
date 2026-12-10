@@ -174,8 +174,15 @@ function toggle3D() {
   $('#btn3d').classList.toggle('on', S.is3d);
   UBM.set3D(S.map, S.is3d, V3.cfg);
   $('#v3')?.classList.toggle('hidden', !S.is3d);
-  if (S.is3d) S.map.easeTo({ pitch: 62, bearing: S.map.getBearing() || -30, zoom: Math.max(S.map.getZoom(), 15.5), duration: 1000 });
-  else { v3StopOrbit(); S.map.easeTo({ pitch: 0, bearing: 0, duration: 700 }); }
+  if (S.is3d) {
+    v3Mode2D(false);
+    S.map.easeTo({ pitch: 62, bearing: S.map.getBearing() || -30, zoom: Math.max(S.map.getZoom(), 15.5), duration: 1000 });
+  } else {
+    // Al volver a 2D se conserva la rotación; solo se quita la inclinación
+    v3StopOrbit();
+    S.map.easeTo({ pitch: 0, duration: 700 });
+    S.map.once('moveend', () => { if (!S.is3d) v3Mode2D(true); });
+  }
 }
 function toggleRoads() {
   S.roads = !S.roads;

@@ -152,6 +152,16 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 /* ---- Panel 3D ---- */
 .v3 { position: absolute; top: 12px; left: 12px; width: 268px; background: rgba(11, 20, 36, .93); backdrop-filter: blur(8px); color: #e5ebf5; border-radius: 12px; box-shadow: var(--shadow-lg); z-index: 4; font-size: 12px; max-height: calc(100% - 140px); overflow: auto; }
 .v3.hidden { display: none; }
+.r2 { position: absolute; top: 12px; left: 12px; display: flex; gap: 10px; align-items: center; padding: 8px 10px 8px 8px; background: rgba(11, 20, 36, .9); backdrop-filter: blur(8px); color: #e5ebf5; border-radius: 12px; box-shadow: var(--shadow-lg); z-index: 4; font-size: 12px; }
+.r2.hidden { display: none; }
+.r2-dial { cursor: grab; touch-action: none; border-radius: 50%; line-height: 0; }
+.r2-dial.drag { cursor: grabbing; }
+.r2-dial svg { display: block; }
+.r2-side { display: grid; gap: 6px; width: 112px; }
+.r2-deg { display: flex; justify-content: space-between; color: #93a3bd; }
+.r2-deg b { color: #fff; font-family: var(--mono); }
+.r2-btns { display: flex; justify-content: space-between; }
+.r2 input[type=range] { width: 100%; accent-color: #4f7dff; margin: 0; }
 .v3-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px 9px 12px; position: sticky; top: 0; background: rgba(11, 20, 36, .97); }
 .v3-head svg { width: 16px; height: 16px; color: #7ea2ff; }
 .v3-head b { flex: 1; font-size: 13px; }
