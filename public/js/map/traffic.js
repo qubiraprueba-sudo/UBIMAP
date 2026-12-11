@@ -502,12 +502,13 @@ UBM.routeDir = (map, shapes) => {
       push();
     }
   }
+  if (UBM.routeJunctions) out.push(...UBM.routeJunctions(shapes));
   return { type: 'FeatureCollection', features: out };
 };
 /* Resumen para la ficha de la ruta */
 function rdSummary(id) {
   const src = S.map?.getSource('ubm-rdir'); if (!src) return null;
-  const feats = (src._data?.features || src.serialize?.().data?.features || []).filter((f) => f.properties.id === id);
+  const feats = (src._data?.features || src.serialize?.().data?.features || []).filter((f) => f.properties.id === id && f.geometry.type === 'LineString');
   const m = { one: 0, two: 0, wrong: 0, unk: 0 };
   for (const f of feats) { const c = f.geometry.coordinates; for (let i = 0; i < c.length - 1; i++) m[f.properties.st] += rdMeters(c[i], c[i + 1]); }
   return m.one + m.two + m.wrong + m.unk ? m : null;

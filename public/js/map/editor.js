@@ -92,7 +92,8 @@ function buildMap() {
   const C = MapboxDraw.constants.classes;
   C.CANVAS = 'maplibregl-canvas'; C.CONTROL_BASE = 'maplibregl-ctrl'; C.CONTROL_PREFIX = 'maplibregl-ctrl-';
   C.CONTROL_GROUP = 'maplibregl-ctrl-group'; C.ATTRIBUTION = 'maplibregl-ctrl-attrib';
-  S.draw = new MapboxDraw({ displayControlsDefault: false, controls: {}, styles: drawStyles(), userProperties: true });
+  S.draw = new MapboxDraw({ displayControlsDefault: false, controls: {}, styles: drawStyles(), userProperties: true,
+    modes: typeof rsLineMode === 'function' ? { ...MapboxDraw.modes, draw_line_string: rsLineMode() } : MapboxDraw.modes });
 
   map.on('style.load', onStyleLoad);
   map.on('mousemove', (e) => { $('#coords').textContent = `${e.lngLat.lat.toFixed(6)}, ${e.lngLat.lng.toFixed(6)}  ·  z${map.getZoom().toFixed(1)}`; });
@@ -135,6 +136,7 @@ function onStyleLoad() {
   svAddLayers(map);
   envApply(map);
   trfApply(map);
+  rsAddLayers(map);
   if (SV.open) { svEnsureTiles(map); svRoadsHint(map, false); }
   if (S.sel) map.setFeatureState({ source: 'ubm', id: S.sel }, { sel: true });
   S.styleReady = true;
@@ -212,7 +214,7 @@ function toggleRoads() {
 /* ---------------- Herramientas ---------------- */
 const TOOL_HINT = {
   poi: ['map-pin-plus', 'Haz clic en el mapa para marcar un punto (negocio, casa, servicio…).'],
-  route: ['spline', 'Haz clic para trazar la ruta. Doble clic o <kbd>Enter</kbd> para terminar.'],
+  route: ['spline', 'Haz clic para trazar la ruta. Cerca de otra ruta se une sola (círculo naranja). Doble clic o <kbd>Enter</kbd> para terminar.'],
   zone: ['pentagon', 'Dibuja el contorno de la zona. Clic en el primer vértice o doble clic para cerrar.'],
   radius: ['circle-dot', 'Clic en el centro y luego clic para fijar el radio.'],
   note: ['sticky-note', 'Haz clic donde quieras dejar una nota de campo.'],
@@ -427,6 +429,8 @@ function createDialog(kind, geometry, props = {}, after, opts = {}) {
     if (kind === 'radius' && extra.radio_m && props.center && extra.radio_m !== props.radio_m) {
       geom = turf.circle(props.center, extra.radio_m, { units: 'meters', steps: 96 }).geometry;
     }
+    let snap = null;
+    if (kind === 'route') { snap = rsSnapGeometry(geom, null); geom = snap.geom; }
     const mm = UBM.metrics({ geometry: geom });
     const body = {
       kind, category: cat, name: nameEl.value.trim() || 'Sin nombre',
@@ -444,6 +448,7 @@ function createDialog(kind, geometry, props = {}, after, opts = {}) {
       refreshMap(); renderList(); renderAnalysis();
       m.close();
       toast(`${f.name} guardado`, 'success');
+      if (snap?.links.length) { await rsApplyLinks(snap.links); rsToast(snap); }
       after && after();
       if (kind !== 'poi') select(f.id);
     } catch (e) { toast(e.message, 'error'); } finally { saving(false); }
@@ -506,6 +511,7 @@ function renderDetail() {
       ${f.kind === 'poi' ? nearbyHTML(f) : ''}
       ${['zone', 'radius', 'route'].includes(f.kind) ? `<div class="btn-col" style="margin-top:14px">
         ${f.kind !== 'route' ? '<button class="btn btn-sm" id="dSector"><i data-lucide="grid-3x3"></i> Sectorizar zona (dividir en sectores)</button>' : ''}
+        ${f.kind === 'route' ? '<button class="btn btn-sm" id="dJoin" title="Pega los extremos y vértices a las rutas cercanas y crea nodos de unión en los cruces"><i data-lucide="git-merge"></i> Unir con rutas cercanas</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm" id="dCorr"><i data-lucide="move-horizontal"></i> Crear corredor de la ruta</button>' : ''}
         ${f.kind !== 'route' ? `<button class="btn btn-sm" id="dInside"><i data-lucide="map-pin"></i> ${S.features.filter((x) => x.kind === 'poi' && turf.booleanPointInPolygon(x.geometry.coordinates, f.geometry)).length} puntos dentro de la zona</button>` : ''}
       </div>` : ''}
@@ -526,6 +532,15 @@ function renderDetail() {
   icons(box);
   if (f.kind === 'route') {
     rdSumFill(f.id);
+    const bj = $('#dJoin');
+    if (bj) bj.onclick = async () => {
+      const res = rsSnapGeometry(f.geometry, f.id);
+      if (!res.links.length && !res.n) return toast('No hay otra ruta lo bastante cerca para unir. Acerca el mapa al punto de unión (la distancia de unión depende del zoom).', 'info', 5000);
+      bj.disabled = true;
+      const g = res.geom;
+      await updateFeature(f, { geometry: g, properties: { ...f.properties, length_m: Math.round(UBM.metrics({ geometry: g }).length) } }, true);
+      await rsApplyLinks(res.links); rsToast(res);
+    };
     const se = box.querySelector('[data-f="sentido"]');
     if (se) se.onchange = () => { // vista previa inmediata de las flechas (se conserva al Guardar)
       f.properties = { ...(f.properties || {}), sentido: se.value };
@@ -623,8 +638,10 @@ function startEditShape(f) {
     <button class="btn btn-sm" id="eCancel">Cancelar</button><button class="btn btn-sm btn-primary" id="eSave">Guardar forma</button>`);
   $('#eCancel').onclick = cancelEditShape;
   $('#eSave').onclick = async () => {
-    const g = S.draw.get('edit')?.geometry;
+    let g = S.draw.get('edit')?.geometry;
     if (!g) return cancelEditShape();
+    const snap = f.kind === 'route' ? rsSnapGeometry(g, f.id) : null;
+    if (snap) g = snap.geom;
     const mm = UBM.metrics({ geometry: g });
     const props = { ...f.properties };
     if (mm.length) props.length_m = Math.round(mm.length);
@@ -633,6 +650,7 @@ function startEditShape(f) {
     try { S.draw.deleteAll(); } catch (e) { /* */ }
     renderHint();
     await updateFeature(f, { geometry: g, properties: props });
+    if (snap?.links.length) { await rsApplyLinks(snap.links); rsToast(snap); }
   };
 }
 function cancelEditShape() {

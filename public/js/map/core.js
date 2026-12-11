@@ -394,6 +394,10 @@ UBM.addOverlays = (map, opts = {}) => {
       'icon-size': ['match', ['get', 'st'], 'two', 1, 'wrong', 1, .95], 'icon-allow-overlap': true, 'icon-rotation-alignment': 'map' },
   });
   map.addLayer({
+    id: 'ubm-route-jn', type: 'circle', source: 'ubm-rdir', filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'jn']], minzoom: 14,
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 3.5, 18, 6.5], 'circle-color': '#fff', 'circle-stroke-color': '#0f172a', 'circle-stroke-width': 2 },
+  });
+  map.addLayer({
     id: 'ubm-line-label', type: 'symbol', source: 'ubm', filter: isLine, minzoom: 14,
     layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': FONT_B, 'text-size': 12, 'text-offset': [0, -1.2], 'text-max-angle': 35, 'symbol-spacing': 400 },
     paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#fff', 'text-halo-width': 2 },
