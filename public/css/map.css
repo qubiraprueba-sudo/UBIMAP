@@ -616,3 +616,17 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; b
 .trf-dir { font-weight: 700; font-size: 12.5px; }
 .trf-dir.ow { color: #4338ca; }
 .trf-dir.tw { color: #15803d; }
+.rd-sum:empty { display: none; }
+.rd-sum { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: 11.5px; }
+.rd-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; }
+.rd-h b { font-size: 12px; color: var(--text); }
+.rd-h span { color: var(--text-3); }
+.rd-bar { display: flex; height: 8px; border-radius: 5px; overflow: hidden; background: #e2e8f0; }
+.rd-bar i, .rd-leg i { display: block; }
+.rd-leg { display: flex; flex-direction: column; gap: 3px; margin-top: 7px; color: var(--text-2); }
+.rd-leg span { display: flex; align-items: center; gap: 6px; }
+.rd-leg i { width: 9px; height: 9px; border-radius: 3px; }
+.rd-leg .w { color: #b91c1c; font-weight: 600; }
+.rd-sum .two { background: #16a34a; } .rd-sum .one { background: #fff; box-shadow: inset 0 0 0 1.5px #475569; } .rd-sum .wrong { background: #dc2626; } .rd-sum .unk { background: #94a3b8; }
+.rd-warn { margin: 7px 0 0; color: #b91c1c; line-height: 1.4; }
+.rd-note { margin: 6px 0 0; color: var(--text-3); }

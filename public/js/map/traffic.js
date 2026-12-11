@@ -402,7 +402,140 @@ function trfInit(map) {
   TRF.active = localStorage.getItem('ubm-trf-act') === '1';
   $('#btnTraffic').onclick = trfPanel;
   trfSave();
-  map.on('moveend', () => { if (TRF.active) { trfSchedule(); trfStatus(); } });
+  map.on('moveend', () => { if (TRF.active) { trfSchedule(); trfStatus(); } rdRefresh(); });
+  map.on('sourcedata', (e) => { if (e.sourceId === 'ubm-sv-omt' && e.isSourceLoaded) rdRefresh(); });
   map.on('mouseenter', 'ubm-trf-pts', () => { map.getCanvas().style.cursor = 'pointer'; });
   map.on('mouseleave', 'ubm-trf-pts', () => { map.getCanvas().style.cursor = ''; });
 }
+
+/* =========================================================
+   Flechas de las rutas según el sentido de las calles
+   · calle de doble sentido  → flechas dobles  < >
+   · calle de un solo sentido → flecha simple  >
+   · la ruta va contra el sentido de la calle → flecha roja (contramano)
+   El usuario puede forzar "Solo ida" o "Ida y vuelta" en la ficha de la ruta.
+   ========================================================= */
+const RD = { timer: null };
+const RD_CELL = 0.0006; // ~65 m
+function rdMeters(a, b) {
+  const k = Math.cos(a[1] * Math.PI / 180);
+  return Math.hypot((b[0] - a[0]) * 111320 * k, (b[1] - a[1]) * 110540);
+}
+function rdBearing(a, b) { const k = Math.cos(a[1] * Math.PI / 180); return Math.atan2((b[0] - a[0]) * k, b[1] - a[1]) * 180 / Math.PI; }
+/* Índice de los tramos de calle de las teselas cargadas */
+function rdIndex(map) {
+  if (!map.getSource('ubm-sv-omt')) return null;
+  const grid = new Map();
+  let n = 0;
+  for (const f of map.querySourceFeatures('ubm-sv-omt', { sourceLayer: 'transportation' })) {
+    if (!TRF_ROADS.includes(f.properties.class)) continue;
+    const ow = f.properties.oneway === 1 ? 1 : f.properties.oneway === -1 ? -1 : 0;
+    const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
+    for (const c of lines) for (let i = 0; i < c.length - 1; i++) {
+      const seg = { a: c[i], b: c[i + 1], ow };
+      const x0 = Math.floor(Math.min(seg.a[0], seg.b[0]) / RD_CELL), x1 = Math.floor(Math.max(seg.a[0], seg.b[0]) / RD_CELL);
+      const y0 = Math.floor(Math.min(seg.a[1], seg.b[1]) / RD_CELL), y1 = Math.floor(Math.max(seg.a[1], seg.b[1]) / RD_CELL);
+      if ((x1 - x0) * (y1 - y0) > 400) continue;
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = `${x}:${y}`; (grid.get(k) || grid.set(k, []).get(k)).push(seg); }
+      n++;
+    }
+  }
+  return n ? grid : null;
+}
+/* Distancia de un punto a un tramo (m) */
+function rdDist(p, s) {
+  const k = Math.cos(p[1] * Math.PI / 180), X = (q) => [(q[0] - p[0]) * 111320 * k, (q[1] - p[1]) * 110540];
+  const A = X(s.a), B = X(s.b), dx = B[0] - A[0], dy = B[1] - A[1], L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, -(A[0] * dx + A[1] * dy) / L)) : 0;
+  return Math.hypot(A[0] + t * dx, A[1] + t * dy);
+}
+/* Estado de un tramo de ruta: 'two' | 'one' | 'wrong' | null (sin calle cerca) */
+function rdState(grid, p, brg) {
+  const cx = Math.floor(p[0] / RD_CELL), cy = Math.floor(p[1] / RD_CELL);
+  let best = null, bd = 14;
+  for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (const s of grid.get(`${x}:${y}`) || []) {
+    let diff = Math.abs(((rdBearing(s.a, s.b) - brg) % 360 + 540) % 360 - 180); // 0 = mismo rumbo, 180 = opuesto
+    if (diff > 40 && diff < 140) continue; // calle transversal
+    const d = rdDist(p, s);
+    if (d < bd) { bd = d; best = { s, same: diff <= 40 }; }
+  }
+  if (!best) return null;
+  if (!best.s.ow) return 'two';
+  return (best.same ? 1 : -1) === best.s.ow ? 'one' : 'wrong';
+}
+UBM.routeDir = (map, shapes) => {
+  const out = [];
+  const routes = (shapes?.features || []).filter((f) => f.properties.kind === 'route' && /LineString/.test(f.geometry.type));
+  if (!routes.length) return { type: 'FeatureCollection', features: out };
+  const needAuto = routes.some((f) => !f.properties.sentido || f.properties.sentido === 'Según las calles');
+  if (needAuto && map.getStyle()) svEnsureTiles(map);
+  const grid = needAuto ? rdIndex(map) : null;
+  for (const f of routes) {
+    const sent = f.properties.sentido || 'Según las calles';
+    const base = { id: f.properties.id, color: f.properties.color };
+    const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    for (const c of lines) {
+      if (sent !== 'Según las calles' || !grid) { out.push({ type: 'Feature', properties: { ...base, st: sent === 'Ida y vuelta' ? 'two' : 'one' }, geometry: { type: 'LineString', coordinates: c } }); continue; }
+      // Recorre la ruta en pasos de ~12 m, calcula el estado de cada paso y agrupa los iguales
+      const steps = [];
+      for (let i = 0; i < c.length - 1; i++) {
+        const a = c[i], b = c[i + 1], L = rdMeters(a, b), brg = rdBearing(a, b), n = Math.max(1, Math.ceil(L / 12));
+        for (let j = 0; j < n; j++) {
+          const p0 = [a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n], p1 = [a[0] + (b[0] - a[0]) * (j + 1) / n, a[1] + (b[1] - a[1]) * (j + 1) / n];
+          steps.push({ p0, p1, st: rdState(grid, [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2], brg) });
+        }
+      }
+      // Huecos cortos (cruces, esquinas) toman el estado vecino; los largos quedan "sin calle"
+      for (let i = 0; i < steps.length;) {
+        if (steps[i].st) { i++; continue; }
+        let j = i; while (j < steps.length && !steps[j].st) j++;
+        const fill = j - i <= 3 ? (steps[i - 1]?.st || steps[j]?.st || 'unk') : 'unk';
+        for (let k = i; k < j; k++) steps[k].st = fill;
+        i = j;
+      }
+      let cur = null, piece = null;
+      const push = () => { if (piece && piece.length > 1) out.push({ type: 'Feature', properties: { ...base, st: cur }, geometry: { type: 'LineString', coordinates: piece } }); };
+      for (const s of steps) {
+        if (s.st !== cur) { push(); cur = s.st; piece = [s.p0]; }
+        piece.push(s.p1);
+      }
+      push();
+    }
+  }
+  return { type: 'FeatureCollection', features: out };
+};
+/* Resumen para la ficha de la ruta */
+function rdSummary(id) {
+  const src = S.map?.getSource('ubm-rdir'); if (!src) return null;
+  const feats = (src._data?.features || src.serialize?.().data?.features || []).filter((f) => f.properties.id === id);
+  const m = { one: 0, two: 0, wrong: 0, unk: 0 };
+  for (const f of feats) { const c = f.geometry.coordinates; for (let i = 0; i < c.length - 1; i++) m[f.properties.st] += rdMeters(c[i], c[i + 1]); }
+  return m.one + m.two + m.wrong + m.unk ? m : null;
+}
+function rdRefresh() {
+  clearTimeout(RD.timer);
+  RD.timer = setTimeout(() => {
+    const map = S.map; if (!map?.getSource('ubm-rdir')) return;
+    map.getSource('ubm-rdir').setData(UBM.routeDir(map, map.getSource('ubm')._data));
+    if (S.sel) document.dispatchEvent(new CustomEvent('ubm-rdir'));
+  }, 350);
+}
+function rdSumFill(id) {
+  const el = $('#rdSum'); if (!el) return;
+  const f = S.features.find((x) => x.id === id);
+  const sent = f?.properties?.sentido || 'Según las calles';
+  const m = rdSummary(id);
+  if (!m) { el.innerHTML = ''; return; }
+  const tot = m.one + m.two + m.wrong + m.unk, pc = (v) => `${(v / tot * 100).toFixed(1)}%`;
+  el.innerHTML = `<div class="rd-h"><b>Sentido del recorrido</b><span>${esc(sent)}</span></div>
+    <div class="rd-bar">${m.two ? `<i class="two" style="width:${pc(m.two)}"></i>` : ''}${m.one ? `<i class="one" style="width:${pc(m.one)}"></i>` : ''}${m.wrong ? `<i class="wrong" style="width:${pc(m.wrong)}"></i>` : ''}${m.unk ? `<i class="unk" style="width:${pc(m.unk)}"></i>` : ''}</div>
+    <div class="rd-leg">
+      ${m.two ? `<span><i class="two"></i>↔ Doble sentido (flecha verde) · ${fmtDist(m.two)}</span>` : ''}
+      ${m.one ? `<span><i class="one"></i>→ Un solo sentido (flecha blanca) · ${fmtDist(m.one)}</span>` : ''}
+      ${m.wrong ? `<span class="w"><i class="wrong"></i>⚠ En contramano (flecha roja) · ${fmtDist(m.wrong)}</span>` : ''}
+      ${m.unk ? `<span><i class="unk"></i>Sin calle detectada / fuera de la vista · ${fmtDist(m.unk)}</span>` : ''}
+    </div>
+    ${m.wrong ? '<p class="rd-warn">Parte de la ruta va contra el sentido de la calle (flechas rojas). Revisa el trazo o usa “Ruta auto”, que respeta los sentidos.</p>' : ''}
+    ${sent === 'Según las calles' ? '<p class="rd-note">Calculado con las calles visibles en el mapa (OpenStreetMap).</p>' : ''}`;
+}
+document.addEventListener('ubm-rdir', () => S.sel && rdSumFill(S.sel));

@@ -186,13 +186,18 @@ function makeImage(id) {
     ctx.save(); ctx.translate(7, 7); ctx.scale(16 / 24, 16 / 24);
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     drawLucide(ctx, 'StickyNote'); ctx.restore();
-  } else if (type === 'arrow') {
-    const S = 16;
-    cv.width = S * R; cv.height = S * R; ctx.scale(R, R);
-    ctx.beginPath(); ctx.moveTo(5, 3); ctx.lineTo(11, 8); ctx.lineTo(5, 13);
+  } else if (type === 'arrow' || type === 'arrow2') {
+    // arrow = un sentido (>) · arrow2 = doble sentido (< >) · a = 'r' flecha roja (contramano)
+    const W = type === 'arrow2' ? 30 : 16, S = 16;
+    cv.width = W * R; cv.height = S * R; ctx.scale(R, R);
+    ctx.beginPath();
+    if (type === 'arrow2') { ctx.moveTo(8, 3.5); ctx.lineTo(3.5, 8); ctx.lineTo(8, 12.5); ctx.moveTo(3.5, 8); ctx.lineTo(26.5, 8); ctx.moveTo(22, 3.5); ctx.lineTo(26.5, 8); ctx.lineTo(22, 12.5); }
+    else { ctx.moveTo(5, 3); ctx.lineTo(11, 8); ctx.lineTo(5, 13); }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 4.5; ctx.stroke();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4; ctx.stroke();
+    // un sentido: blanca · doble sentido: verde · contramano: roja (las de color llevan borde blanco)
+    const col = a === 'r' ? '#dc2626' : type === 'arrow2' ? '#16a34a' : '#fff';
+    ctx.strokeStyle = col === '#fff' ? 'rgba(0,0,0,.4)' : '#fff'; ctx.lineWidth = col === '#fff' ? 4.5 : 5.5; ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 2.6; ctx.stroke();
   } else if (type === 'vertex') {
     const S = 14;
     cv.width = S * R; cv.height = S * R; ctx.scale(R, R);
@@ -204,7 +209,7 @@ function makeImage(id) {
 
 UBM.bindImages = (map) => {
   map.on('styleimagemissing', (e) => {
-    if (!/^(pin|note|arrow|vertex)\|/.test(e.id) || map.hasImage(e.id)) return;
+    if (!/^(pin|note|arrow2?|vertex)\|/.test(e.id) || map.hasImage(e.id)) return;
     const img = makeImage(e.id);
     if (img) map.addImage(e.id, img, { pixelRatio: 2 });
   });
@@ -227,6 +232,7 @@ UBM.toGeoJSON = (features, { hidden = new Set() } = {}) => {
     const cat = UBM.cat(f.kind, f.category);
     const color = f.color || cat.color;
     const props = { id: f.id, kind: f.kind, category: f.category, name: f.name, color, dash: !!cat.dash };
+    if (f.kind === 'route') props.sentido = f.properties?.sentido || '';
     if (f.kind === 'poi') props.icon = `pin|${cat.icon || 'MapPin'}|${color}`;
     if (f.kind === 'note') props.icon = `note|${color}`;
     if (f.kind === 'zone' || f.kind === 'radius') props.h = f.kind === 'zone' ? ({ roja: 60, amarilla: 40, verde: 25 }[f.category] || 30) : 15;
@@ -340,6 +346,7 @@ UBM.addOverlays = (map, opts = {}) => {
 
   // Elementos del proyecto
   map.addSource('ubm', { type: 'geojson', data: opts.data?.shapes || EMPTY, promoteId: 'id' });
+  map.addSource('ubm-rdir', { type: 'geojson', data: UBM.routeDir ? UBM.routeDir(map, opts.data?.shapes) : EMPTY });
   map.addSource('ubm-labels', { type: 'geojson', data: opts.data?.labels || EMPTY });
   map.addSource('ubm-stops', { type: 'geojson', data: opts.data?.stops || EMPTY });
   const isArea = ['in', ['geometry-type'], ['literal', ['Polygon', 'MultiPolygon']]];
@@ -382,8 +389,9 @@ UBM.addOverlays = (map, opts = {}) => {
     paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['boolean', ['feature-state', 'sel'], false], 7, 5], 'line-dasharray': [2, 1.2] },
   });
   map.addLayer({
-    id: 'ubm-line-arrows', type: 'symbol', source: 'ubm', filter: isLine, minzoom: 13,
-    layout: { 'symbol-placement': 'line', 'symbol-spacing': 90, 'icon-image': 'arrow|w', 'icon-size': .75, 'icon-allow-overlap': true, 'icon-rotation-alignment': 'map' },
+    id: 'ubm-line-arrows', type: 'symbol', source: 'ubm-rdir', filter: isLine, minzoom: 13,
+    layout: { 'symbol-placement': 'line', 'symbol-spacing': 80, 'icon-image': ['match', ['get', 'st'], 'two', 'arrow2|w', 'wrong', 'arrow|r', 'arrow|w'],
+      'icon-size': ['match', ['get', 'st'], 'two', 1, 'wrong', 1, .95], 'icon-allow-overlap': true, 'icon-rotation-alignment': 'map' },
   });
   map.addLayer({
     id: 'ubm-line-label', type: 'symbol', source: 'ubm', filter: isLine, minzoom: 14,
@@ -439,6 +447,7 @@ UBM.addOverlays = (map, opts = {}) => {
 
 UBM.setData = (map, data) => {
   map.getSource('ubm')?.setData(data.shapes);
+  map.getSource('ubm-rdir')?.setData(UBM.routeDir ? UBM.routeDir(map, data.shapes) : data.shapes);
   map.getSource('ubm-labels')?.setData(data.labels);
   map.getSource('ubm-stops')?.setData(data.stops);
 };

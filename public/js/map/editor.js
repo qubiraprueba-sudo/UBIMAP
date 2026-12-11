@@ -33,6 +33,7 @@ const FIELDS = {
   ],
   route: [
     { k: 'modo', l: 'Modo', opts: ['Vehicular', 'Peatonal', 'Bicicleta', 'Moto'] },
+    { k: 'sentido', l: 'Sentido de las flechas', def: 'Según las calles (automático)', opts: ['Solo ida', 'Ida y vuelta'] },
     { k: 'frecuencia', l: 'Frecuencia / horario' },
   ],
   radius: [{ k: 'radio_m', l: 'Radio (metros)', type: 'number' }],
@@ -357,7 +358,7 @@ function catOptions(kind, current) {
 function fieldInputs(kind, props = {}) {
   return FIELDS[kind].map((f) => `
     <div class="field"><label>${f.l}</label>${f.opts
-      ? `<select class="input" data-f="${f.k}"><option value="">—</option>${f.opts.map((o) => `<option ${props[f.k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`
+      ? `<select class="input" data-f="${f.k}"><option value="">${f.def || '—'}</option>${f.opts.map((o) => `<option ${props[f.k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`
       : `<input class="input" data-f="${f.k}" type="${f.type || 'text'}" value="${esc(props[f.k] ?? '')}">`}</div>`).join('');
 }
 function readFields(root, kind) {
@@ -500,6 +501,7 @@ function renderDetail() {
       <div class="field"><label style="display:flex;justify-content:space-between;align-items:center">Atributos adicionales <button class="btn btn-ghost btn-sm" id="addAttr"><i data-lucide="plus"></i> Agregar</button></label>
         <div class="attrs" id="attrs">${custom.map(([k, v]) => attrRow(k, v)).join('')}</div></div>
       <dl class="kv" style="margin-top:8px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px">${metricRows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      ${f.kind === 'route' ? '<div class="rd-sum" id="rdSum"></div>' : ''}
       ${f.kind === 'route' ? routeSheetHTML(f) : ''}
       ${f.kind === 'poi' ? nearbyHTML(f) : ''}
       ${['zone', 'radius', 'route'].includes(f.kind) ? `<div class="btn-col" style="margin-top:14px">
@@ -522,6 +524,15 @@ function renderDetail() {
     </div>`;
   box.classList.remove('hidden');
   icons(box);
+  if (f.kind === 'route') {
+    rdSumFill(f.id);
+    const se = box.querySelector('[data-f="sentido"]');
+    if (se) se.onchange = () => { // vista previa inmediata de las flechas (se conserva al Guardar)
+      f.properties = { ...(f.properties || {}), sentido: se.value };
+      if (!se.value) delete f.properties.sentido;
+      UBM.setData(S.map, currentData()); setTimeout(() => rdSumFill(f.id), 50);
+    };
+  }
   let color = f.color;
   $('#dBack').onclick = () => select(null);
   $('#dZoom').onclick = () => zoomTo(f);
