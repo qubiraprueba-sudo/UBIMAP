@@ -237,6 +237,7 @@ function setTool(tool) {
   if (tool === 'route_auto') { S.temp = { pts: [], route: null, profile: S.temp?.profile || 'car' }; }
   if (tool === 'delivery') { DLV.start(); }
   if (tool !== 'select') select(null);
+  trfShowDir(['route', 'route_auto', 'delivery'].includes(tool));
   renderHint();
 }
 

@@ -613,3 +613,6 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; b
 .trf-pop { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #334155; }
 .trf-pop b { font-size: 13px; color: #0f172a; }
 .trf-pop a { font-size: 11px; margin-top: 3px; }
+.trf-dir { font-weight: 700; font-size: 12.5px; }
+.trf-dir.ow { color: #4338ca; }
+.trf-dir.tw { color: #15803d; }

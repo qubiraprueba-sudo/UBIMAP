@@ -16,7 +16,7 @@ const TRF_MINZ = 14.5;
 const TRF_SERVERS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
 const TRF_ITEMS = [
-  { id: 'oneway', name: 'Sentido de las vías', desc: 'Flechas en calles de un solo sentido; sin flecha = doble sentido' },
+  { id: 'oneway', name: 'Sentido de las vías', desc: 'Morada → = un solo sentido · Verde ↔ = doble sentido. Clic en una calle para ver su sentido' },
   { id: 'signal', name: 'Semáforos', desc: 'Intersecciones y cruces con semáforo' },
   { id: 'bump', name: 'Rompemuelles / gibas', desc: 'Reductores de velocidad, resaltos y mesetas' },
   { id: 'stop', name: 'PARE y Ceda el paso', desc: 'Señales de prioridad en cruces' },
@@ -42,6 +42,10 @@ const TRF_ICONS = {
   arrow: [26, 14, (g) => {
     g.beginPath(); g.moveTo(2, 4.5); g.lineTo(15, 4.5); g.lineTo(15, 1); g.lineTo(24, 7); g.lineTo(15, 13); g.lineTo(15, 9.5); g.lineTo(2, 9.5); g.closePath();
     g.fillStyle = '#4338ca'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#fff'; g.stroke();
+  }],
+  arrow2: [30, 14, (g) => {
+    g.beginPath(); g.moveTo(1, 7); g.lineTo(8.5, 1); g.lineTo(8.5, 4.5); g.lineTo(21.5, 4.5); g.lineTo(21.5, 1); g.lineTo(29, 7); g.lineTo(21.5, 13); g.lineTo(21.5, 9.5); g.lineTo(8.5, 9.5); g.lineTo(8.5, 13); g.closePath();
+    g.fillStyle = '#16a34a'; g.fill(); g.lineWidth = 1.6; g.strokeStyle = '#fff'; g.stroke();
   }],
   signal: [16, 30, (g) => {
     trfRR(g, 1.5, 1.5, 13, 27, 4); g.fillStyle = '#111827'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke();
@@ -95,7 +99,36 @@ function trfIcons(map) {
 const trfIconURL = (k) => { const [w, h, d] = TRF_ICONS[k]; return trfCanvas(w, h, d).toDataURL(); };
 
 /* ---------------- Capas ---------------- */
-const TRF_LAYERS = ['ubm-trf-oneway-line', 'ubm-trf-oneway', 'ubm-trf-speed', 'ubm-trf-pts', 'ubm-trf-mly', 'ubm-trf-mly-lbl'];
+const TRF_DIR = ['ubm-trf-dirhit', 'ubm-trf-oneway-line', 'ubm-trf-twoway', 'ubm-trf-oneway'];
+const TRF_ROADS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'busway', 'raceway'];
+/* Sentido de TODAS las vías: flecha morada = un solo sentido; flecha verde doble = doble sentido */
+function trfAddDir(map, before = trfBefore(map)) {
+  if (map.getLayer('ubm-trf-oneway')) return;
+  trfIcons(map); svEnsureTiles(map);
+  const isOw = ['any', ['==', ['get', 'oneway'], 1], ['==', ['get', 'oneway'], -1]];
+  const road = ['in', ['get', 'class'], ['literal', TRF_ROADS]];
+  const L = { type: 'symbol', source: 'ubm-sv-omt', 'source-layer': 'transportation', minzoom: 14 };
+  const size = ['interpolate', ['linear'], ['zoom'], 14, .6, 17, 1, 19, 1.25];
+  map.addLayer({ id: 'ubm-trf-dirhit', type: 'line', source: 'ubm-sv-omt', 'source-layer': 'transportation', minzoom: 14, filter: road, paint: { 'line-opacity': 0, 'line-width': 16 } }, before);
+  map.addLayer({ id: 'ubm-trf-oneway-line', type: 'line', source: 'ubm-sv-omt', 'source-layer': 'transportation', minzoom: 14, filter: ['all', road, isOw],
+    layout: { 'line-cap': 'round' }, paint: { 'line-color': '#6366f1', 'line-opacity': .28, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 3, 18, 10] } }, before);
+  map.addLayer({ ...L, id: 'ubm-trf-twoway', filter: ['all', road, ['!', isOw]],
+    layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 14, 90, 18, 150], 'icon-image': 'trf-arrow2',
+      'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': size } }, before);
+  map.addLayer({ ...L, id: 'ubm-trf-oneway', filter: ['all', road, isOw],
+    layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 14, 70, 18, 110], 'icon-image': 'trf-arrow',
+      'icon-rotate': ['case', ['==', ['get', 'oneway'], -1], 180, 0], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': size } }, before);
+}
+function trfRemoveDir(map) { for (const l of TRF_DIR) if (map.getLayer(l)) map.removeLayer(l); }
+/* Al trazar rutas o repartos el sentido se muestra solo, aunque la capa esté apagada */
+function trfShowDir(on) {
+  const map = S.map; if (!map || !S.styleReady) return;
+  TRF.dirForced = on;
+  const keep = TRF.active && TRF.on.oneway;
+  if (on) { trfAddDir(map); if (!keep && map.getZoom() < 14) toast('Acércate para ver el sentido de cada calle mientras trazas', 'info'); }
+  else if (!keep) trfRemoveDir(map);
+}
+const TRF_LAYERS = [...TRF_DIR, 'ubm-trf-speed', 'ubm-trf-pts', 'ubm-trf-mly', 'ubm-trf-mly-lbl'];
 function trfBefore(map) { return map.getLayer('ubm-sv-street') ? 'ubm-sv-street' : map.getStyle().layers.find((l) => l.id.startsWith('ubm-') && !l.id.startsWith('ubm-ov') && !l.id.startsWith('ubm-roads') && !l.id.startsWith('ubm-sv-omt'))?.id; }
 function trfAddLayers(map) {
   if (!map.getStyle()) return;
@@ -103,16 +136,7 @@ function trfAddLayers(map) {
   if (!map.getSource('ubm-trf')) map.addSource('ubm-trf', { type: 'geojson', data: trfFC('pts') });
   if (!map.getSource('ubm-trf-l')) map.addSource('ubm-trf-l', { type: 'geojson', data: trfFC('lines') });
   const before = trfBefore(map);
-  if (TRF.on.oneway && !map.getLayer('ubm-trf-oneway')) {
-    svEnsureTiles(map);
-    const ow = ['any', ['==', ['get', 'oneway'], 1], ['==', ['get', 'oneway'], -1]];
-    map.addLayer({ id: 'ubm-trf-oneway-line', type: 'line', source: 'ubm-sv-omt', 'source-layer': 'transportation', minzoom: 14, filter: ow,
-      layout: { 'line-cap': 'round' }, paint: { 'line-color': '#6366f1', 'line-opacity': .28, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 3, 18, 10] } }, before);
-    map.addLayer({ id: 'ubm-trf-oneway', type: 'symbol', source: 'ubm-sv-omt', 'source-layer': 'transportation', minzoom: 14, filter: ow,
-      layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 14, 70, 18, 110], 'icon-image': 'trf-arrow',
-        'icon-rotate': ['case', ['==', ['get', 'oneway'], -1], 180, 0], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 14, .65, 17, 1, 19, 1.25] } }, before);
-  }
+  if (TRF.on.oneway) trfAddDir(map, before);
   if (!map.getLayer('ubm-trf-speed')) map.addLayer({ id: 'ubm-trf-speed', type: 'symbol', source: 'ubm-trf-l', minzoom: 15, filter: ['==', ['get', 'kind'], 'speed'],
     layout: { visibility: TRF.on.speed ? 'visible' : 'none', 'symbol-placement': 'line', 'symbol-spacing': 320, 'icon-image': 'trf-speed', 'icon-rotation-alignment': 'viewport',
       'text-field': ['get', 'v'], 'text-font': ['Noto Sans Bold'], 'text-size': 10, 'text-rotation-alignment': 'viewport', 'icon-size': ['interpolate', ['linear'], ['zoom'], 15, .8, 18, 1] },
@@ -290,7 +314,7 @@ function trfRender() {
     <div class="env-grp">Qué mostrar</div>
     ${TRF_ITEMS.map((i) => {
       const locked = i.needs === 'mly' && !T;
-      const ic = i.id === 'mly' ? '<span class="trf-dots"><i style="background:#dc2626"></i><i style="background:#f59e0b"></i><i style="background:#2563eb"></i></span>' : `<img src="${trfIconURL(i.id === 'oneway' ? 'arrow' : i.id)}" alt="">`;
+      const ic = i.id === 'mly' ? '<span class="trf-dots"><i style="background:#dc2626"></i><i style="background:#f59e0b"></i><i style="background:#2563eb"></i></span>' : `<img src="${trfIconURL(i.id === 'oneway' ? 'arrow2' : i.id)}" alt="">`;
       return `<label class="trf-it ${TRF.on[i.id] ? 'on' : ''} ${locked ? 'locked' : ''}">${ic}<div><b>${i.name}${locked ? ' 🔒' : ''}</b><span>${locked ? 'Requiere el token de Mapillary' : i.desc}</span></div>
         <input type="checkbox" data-trf="${i.id}" ${TRF.on[i.id] && !locked ? 'checked' : ''} ${locked || !TRF.active ? 'disabled' : ''}></label>`;
     }).join('')}
@@ -310,13 +334,13 @@ function trfPanel() {
 function trfSetActive(on) {
   TRF.active = on; localStorage.setItem('ubm-trf-act', on ? '1' : '0');
   if (on) { trfAddLayers(S.map); trfLoad(); if (S.map.getZoom() < TRF_MINZ) toast('Acércate a nivel de calle para ver el detalle de tránsito', 'info'); }
-  else trfRemoveLayers(S.map);
+  else { trfRemoveLayers(S.map); if (TRF.dirForced) trfAddDir(S.map); }
   trfSave(); trfRender();
 }
 function trfSet(id, on) {
   TRF.on[id] = on; trfSave();
   const map = S.map;
-  if (id === 'oneway' || id === 'mly') { trfRemoveLayers(map); trfAddLayers(map); }
+  if (id === 'oneway' || id === 'mly') { trfRemoveLayers(map); trfAddLayers(map); if (TRF.dirForced) trfAddDir(map); }
   else if (id === 'speed') map.getLayer('ubm-trf-speed') && map.setLayoutProperty('ubm-trf-speed', 'visibility', on ? 'visible' : 'none');
   else map.getLayer('ubm-trf-pts') && map.setFilter('ubm-trf-pts', trfPtsFilter());
   if (id === 'speed' && on) TRF.cells.clear(); // las zonas ya cargadas no traían límites de velocidad
@@ -339,9 +363,9 @@ function trfPopupHTML(p) {
 function trfClick(e) {
   const map = S.map;
   const layers = ['ubm-trf-pts', 'ubm-trf-mly', 'ubm-trf-speed'].filter((l) => map.getLayer(l));
-  if (!layers.length) return false;
+  if (!layers.length) return trfRoadClick(e);
   const f = map.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], { layers })[0];
-  if (!f) return false;
+  if (!f) return trfRoadClick(e);
   let html;
   if (f.layer.id === 'ubm-trf-mly') html = `<div class="trf-pop"><b>${esc(trfMlyName(f.properties.value))}</b><span>Detectada en fotos de calle (Mapillary)</span>${f.properties.last_seen_at ? `<span>Vista por última vez: ${new Date(+f.properties.last_seen_at).toLocaleDateString('es-PE')}</span>` : ''}</div>`;
   else if (f.layer.id === 'ubm-trf-speed') html = `<div class="trf-pop"><b>Velocidad máxima: ${esc(f.properties.v)} km/h</b>${f.properties.name ? `<span>${esc(f.properties.name)}</span>` : ''}</div>`;
@@ -350,8 +374,30 @@ function trfClick(e) {
   return true;
 }
 
+function trfRoadClick(e) {
+  const map = S.map;
+  if (!map.getLayer('ubm-trf-dirhit')) return false;
+  const box = [[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]];
+  const r = map.queryRenderedFeatures(box, { layers: ['ubm-trf-dirhit'] })[0];
+  if (!r) return false;
+  const nm = map.getLayer('ubm-sv-omt-roads') ? map.queryRenderedFeatures([[e.point.x - 10, e.point.y - 10], [e.point.x + 10, e.point.y + 10]], { layers: ['ubm-sv-omt-roads'] }).find((f) => f.properties.name)?.properties : null;
+  const ow = r.properties.oneway === 1 || r.properties.oneway === -1;
+  const CL = { motorway: 'Vía expresa', trunk: 'Vía expresa / troncal', primary: 'Avenida principal', secondary: 'Avenida secundaria', tertiary: 'Avenida / calle colectora', minor: 'Calle', service: 'Vía de servicio / acceso', busway: 'Vía exclusiva de buses' };
+  let dir = '';
+  if (ow && r.geometry.type === 'LineString') {
+    const c = r.geometry.coordinates, a = r.properties.oneway === -1 ? c[c.length - 1] : c[0], b = r.properties.oneway === -1 ? c[0] : c[c.length - 1];
+    const brg = (turf.bearing(a, b) + 360) % 360;
+    dir = ` · circula hacia el ${['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'][Math.round(brg / 45) % 8]}`;
+  }
+  new maplibregl.Popup({ offset: 8, maxWidth: '250px' }).setLngLat(e.lngLat).setHTML(`<div class="trf-pop"><b>${esc(nm?.name || CL[r.properties.class] || 'Vía')}</b>
+    <span class="trf-dir ${ow ? 'ow' : 'tw'}">${ow ? '→ Un solo sentido' : '↔ Doble sentido'}${dir}</span>
+    <span>${esc(CL[r.properties.class] || '')}${r.properties.ramp ? ' · rampa / enlace' : ''}${r.properties.brunnel === 'bridge' ? ' · puente' : r.properties.brunnel === 'tunnel' ? ' · túnel' : ''}</span>
+    ${ow ? '' : '<span class="subtle">Sin restricción de sentido registrada en OpenStreetMap</span>'}</div>`).addTo(map);
+  return true;
+}
+
 /* Se llama al cargar cada estilo (cambiar el mapa base borra las capas) */
-function trfApply(map) { if (TRF.active) trfAddLayers(map); }
+function trfApply(map) { if (TRF.active) trfAddLayers(map); if (TRF.dirForced) trfAddDir(map); }
 function trfInit(map) {
   TRF.active = localStorage.getItem('ubm-trf-act') === '1';
   $('#btnTraffic').onclick = trfPanel;
