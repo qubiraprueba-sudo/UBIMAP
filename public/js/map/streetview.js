@@ -323,7 +323,7 @@ async function svFromOverpass(pos) {
   const q = `[out:json][timeout:40];
 way["highway"]${A};out tags geom;
 (node["shop"]${A};way["shop"]${A};node["amenity"]${A};way["amenity"]${A};node["office"]${A};node["craft"]${A};node["healthcare"]${A};node["tourism"~"hotel|hostel|guest_house|motel"]${A};);out center tags;`;
-  const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  const servers = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   const one = async (url) => {
     const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
     if (!r.ok) throw new Error(r.status);

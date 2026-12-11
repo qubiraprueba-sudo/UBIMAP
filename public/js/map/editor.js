@@ -106,7 +106,8 @@ function buildMap() {
       // Prioridad: puntos > líneas > áreas
       hit.sort((a, b) => clickable.indexOf(a.layer.id) - clickable.indexOf(b.layer.id));
       select(hit[0].properties.id);
-    } else select(null);
+    } else if (trfClick(e)) select(null);
+    else select(null);
   });
   for (const l of clickable) {
     map.on('mouseenter', l, () => { if (S.tool === 'select') map.getCanvas().style.cursor = 'pointer'; });
@@ -116,6 +117,7 @@ function buildMap() {
   renderBasemaps();
   v3Init();
   envInit(map);
+  trfInit(map);
 }
 
 function onStyleLoad() {
@@ -131,6 +133,7 @@ function onStyleLoad() {
   UBM.set3D(map, S.is3d, V3.cfg);
   svAddLayers(map);
   envApply(map);
+  trfApply(map);
   if (SV.open) { svEnsureTiles(map); svRoadsHint(map, false); }
   if (S.sel) map.setFeatureState({ source: 'ubm', id: S.sel }, { sel: true });
   S.styleReady = true;

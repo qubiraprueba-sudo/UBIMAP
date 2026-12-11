@@ -55,7 +55,7 @@ way["highway"]${P};out tags geom;
 (node["shop"]${P};way["shop"]${P};node["amenity"]${P};way["amenity"]${P};node["office"]${P};node["craft"]${P};node["healthcare"]${P};node["tourism"~"hotel|hostel|guest_house|motel"]${P};);out center tags;
 way["building"]${P};out count;`;
   onProgress('Consultando OpenStreetMap…');
-  const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const servers = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
   let json, lastErr;
   for (const url of servers) {
     try {

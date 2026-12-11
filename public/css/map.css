@@ -590,3 +590,26 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; b
 .wx-day svg { width: 18px; height: 18px; color: var(--text-2); }
 .wx-day small { color: var(--primary); font-weight: 600; text-transform: none; }
 .wx-day b { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- Tránsito ---------- */
+.trf-master { padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.trf-status { display: flex; align-items: center; gap: 7px; margin: 8px 14px 0; padding: 7px 10px; border-radius: 8px; background: #ecfdf5; color: #047857; font-size: 11.5px; font-weight: 600; }
+.trf-status:empty { display: none; }
+.trf-status.warn { background: #fffbeb; color: #92400e; }
+.trf-status svg { width: 14px; height: 14px; flex-shrink: 0; }
+.trf-status .btn { margin-left: auto; }
+.trf-status .spinner { width: 12px; height: 12px; }
+.trf-it { display: flex; align-items: center; gap: 11px; padding: 6px 14px; cursor: pointer; transition: background .12s; }
+.trf-it:hover { background: var(--surface-2); }
+.trf-it.on { background: var(--primary-50); }
+.trf-it.locked { opacity: .6; cursor: default; }
+.trf-it > img { width: 22px; height: 22px; object-fit: contain; flex-shrink: 0; }
+.trf-it div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.trf-it b { font-size: 12.5px; color: var(--text); }
+.trf-it span { color: var(--text-3); font-size: 11px; line-height: 1.35; }
+.trf-it input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+.trf-dots { width: 22px; display: flex; gap: 2px; justify-content: center; flex-shrink: 0; }
+.trf-dots i { width: 6px; height: 6px; border-radius: 50%; }
+.trf-pop { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #334155; }
+.trf-pop b { font-size: 13px; color: #0f172a; }
+.trf-pop a { font-size: 11px; margin-top: 3px; }
