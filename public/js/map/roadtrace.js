@@ -9,12 +9,15 @@ const RT_TYPES = [
   { id: 'principal', name: 'Avenidas y vías principales', subs: ['motorway', 'primary', 'secondary', 'tertiary'], on: true },
   { id: 'minor', name: 'Calles residenciales', subs: ['minor'], on: true },
   { id: 'service', name: 'Pasajes y vías de servicio', subs: ['service'], on: true },
-  { id: 'track', name: 'Trochas / caminos sin asfaltar', subs: ['track'], on: true, cat: 'trocha', group: 'Trochas' },
+  { id: 'track', name: 'Trochas (caminos de tierra)', subs: ['track'], on: true, cat: 'trocha', group: 'Trochas' },
+  { id: 'unpaved', name: 'Calles sin asfaltar (tierra, afirmado)', subs: ['unpaved'], on: true, cat: 'sinasfaltar', group: 'Calles sin asfaltar' },
   { id: 'foot', name: 'Peatonales y veredas', subs: ['foot'], on: false, cat: 'peatonal', group: 'Peatonales' },
   { id: 'steps', name: 'Escaleras', subs: ['steps'], on: false, cat: 'escalera', group: 'Escaleras' },
   { id: 'cycle', name: 'Ciclovías', subs: ['cycle'], on: false, cat: 'ciclovia', group: 'Ciclovías' },
 ];
-const rtSub = (hw, cls) => cls !== 'path' ? cls : hw === 'steps' ? 'steps' : hw === 'cycleway' ? 'cycle' : 'foot';
+const RT_VEH = ['motorway', 'primary', 'secondary', 'tertiary', 'minor', 'service'];
+const rtSub = (hw, cls, surface) => cls === 'path' ? (hw === 'steps' ? 'steps' : hw === 'cycleway' ? 'cycle' : 'foot')
+  : RT_VEH.includes(cls) && UNPAVED.has(surface) ? 'unpaved' : cls;
 const rtType = (sub) => RT_TYPES.find((t) => t.subs.includes(sub));
 const RT_HW_NAME = { motorway: 'Autopista', trunk: 'Vía expresa', primary: 'Avenida principal', secondary: 'Avenida', tertiary: 'Vía colectora',
   residential: 'Calle', unclassified: 'Calle', living_street: 'Calle', road: 'Calle', service: 'Pasaje / servicio', track: 'Trocha',
@@ -107,7 +110,7 @@ function rtBuild(elements, zone, opts) {
   for (const el of elements) {
     const t = el.tags || {};
     const cls = HW_CLASS[t.highway];
-    const sub = cls && rtSub(t.highway, cls);
+    const sub = cls && rtSub(t.highway, cls, t.surface);
     if (el.type !== 'way' || !el.geometry || !cls || !allowed.has(sub) || t.area === 'yes') continue;
     const coords = el.geometry.map((g) => rtRound([g.lon, g.lat]));
     if (coords.length < 2) continue;
@@ -134,7 +137,7 @@ function rtBuild(elements, zone, opts) {
   } else {
     groups = pieces.map((p) => ({ name: p.name, items: [p] }));
   }
-  const rank = ['motorway', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'track', 'foot', 'steps', 'cycle'];
+  const rank = ['motorway', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'unpaved', 'track', 'foot', 'steps', 'cycle'];
   // La numeración "s/n" sigue a la mayor existente en el proyecto (se reinicia si se eliminaron)
   let sn = (typeof S !== 'undefined' ? S.features : []).reduce((mx, f) => { const m = / s\/n (\d+)$/.exec(f.name || ''); return m ? Math.max(mx, +m[1]) : mx; }, 0);
   const out = groups.map((g) => {
