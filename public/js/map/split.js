@@ -75,10 +75,13 @@ function splDialog(f, [gA, gB], pt) {
   const nameB = `${base} (tramo ${Math.max(1, ...used) + 1})`;
   const lenA = turf.length(gA, { units: 'meters' }), lenB = turf.length(gB, { units: 'meters' });
   const sel = (id, cur) => `<select class="input" id="${id}">${cats.map((c) => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
+  const mid = (g) => { const L = turf.length(g, { units: 'meters' }); return turf.along(g.type === 'LineString' ? g : turf.lineString(g.coordinates[0]), L / 2, { units: 'meters' }).geometry; };
   const prev = () => setTemp([
     { type: 'Feature', geometry: gA, properties: { color: UBM.cat('route', m.el.querySelector('#spA').value).color } },
     { type: 'Feature', geometry: gB, properties: { color: UBM.cat('route', m.el.querySelector('#spB').value).color } },
-    { type: 'Feature', geometry: { type: 'Point', coordinates: pt }, properties: {} },
+    { type: 'Feature', geometry: mid(gA), properties: { label: 'Tramo 1', hide: 1 } },
+    { type: 'Feature', geometry: mid(gB), properties: { label: 'Tramo 2', hide: 1 } },
+    { type: 'Feature', geometry: { type: 'Point', coordinates: pt }, properties: { label: '✂' } },
   ]);
   const m = openModal({
     title: 'Dividir ruta', subtitle: 'Los dos tramos quedan unidos en el punto de corte. Elige el tipo de pista de cada uno.',
@@ -91,6 +94,9 @@ function splDialog(f, [gA, gB], pt) {
     foot: '<button class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="spOk"><i data-lucide="scissors"></i> Dividir</button>',
     onClose: () => { if (S.tool === 'split') splMoveReset(); },
   });
+  // Panel flotante sin fondo oscuro: el mapa queda visible para ver cómo quedarán los tramos
+  m.el.classList.add('mfloat');
+  try { S.map.fitBounds(turf.bbox(f.geometry), { padding: { top: 90, bottom: 90, left: 90, right: 440 }, maxZoom: 18.5 }); } catch (e) { /* */ }
   m.el.querySelectorAll('select').forEach((s) => s.onchange = prev);
   prev();
   m.el.querySelector('#spOk').onclick = async () => {

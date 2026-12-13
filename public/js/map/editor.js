@@ -128,8 +128,8 @@ function onStyleLoad() {
   // Capa temporal para radio / ruta automática
   map.addSource('ubm-temp', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'ubm-temp-fill', type: 'fill', source: 'ubm-temp', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#1f5eff', 'fill-opacity': .15 } });
-  map.addLayer({ id: 'ubm-temp-line', type: 'line', source: 'ubm-temp', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': ['coalesce', ['get', 'color'], '#1f5eff'], 'line-width': 3, 'line-dasharray': [2, 1.5] } });
-  map.addLayer({ id: 'ubm-temp-pt', type: 'circle', source: 'ubm-temp', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 7, 'circle-color': '#1f5eff', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
+  map.addLayer({ id: 'ubm-temp-line', type: 'line', source: 'ubm-temp', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': ['coalesce', ['get', 'color'], '#1f5eff'], 'line-width': 4.5, 'line-dasharray': [2, 1.2] } });
+  map.addLayer({ id: 'ubm-temp-pt', type: 'circle', source: 'ubm-temp', filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['has', 'hide']]], paint: { 'circle-radius': 7, 'circle-color': '#1f5eff', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
   map.addLayer({ id: 'ubm-temp-lbl', type: 'symbol', source: 'ubm-temp', filter: ['has', 'label'], layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-offset': [0, -1.4] }, paint: { 'text-color': '#0b1424', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
   if (!map.hasControl || !map.hasControl(S.draw)) map.addControl(S.draw);
   UBM.set3D(map, S.is3d, V3.cfg);

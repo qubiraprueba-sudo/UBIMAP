@@ -722,3 +722,8 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; b
 .lg-filter svg { width: 12px; height: 12px; }
 .lg-filter span { flex: 1; }
 .lg-clear { border: 0; background: none; color: var(--primary-600); font: 700 11px var(--font); cursor: pointer; padding: 0; }
+
+/* Diálogo flotante sin fondo (deja ver el mapa) */
+.modal-backdrop.mfloat { background: transparent; backdrop-filter: none; pointer-events: none; align-items: flex-start; justify-content: flex-end; padding: 70px 320px 0 0; }
+.modal-backdrop.mfloat .modal { pointer-events: auto; max-width: 380px; max-height: calc(100vh - 110px); box-shadow: 0 18px 40px rgba(8, 15, 30, .28); }
+@media (max-width: 900px) { .modal-backdrop.mfloat { padding: 70px 12px 0 0; } }
