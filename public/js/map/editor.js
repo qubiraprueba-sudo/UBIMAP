@@ -222,7 +222,7 @@ function toggleRoads() {
 /* ---------------- Herramientas ---------------- */
 const TOOL_HINT = {
   poi: ['map-pin-plus', 'Haz clic en el mapa para marcar un punto (negocio, casa, servicio…).'],
-  route: ['spline', 'Haz clic para trazar la ruta. Cerca de otra ruta se une sola (círculo naranja). <kbd>S</kbd> corta el tramo y empiezas otro separado. Doble clic o <kbd>Enter</kbd> para terminar.'],
+  route: ['spline', 'Haz clic para trazar la ruta. Cerca de otra ruta se une sola (círculo naranja). <kbd>S</kbd> corta el tramo y empiezas otro separado; <kbd>U</kbd> lo vuelve a unir. Doble clic o <kbd>Enter</kbd> para terminar.'],
   zone: ['pentagon', 'Dibuja el contorno de la zona. Clic en el primer vértice o doble clic para cerrar.'],
   radius: ['circle-dot', 'Clic en el centro y luego clic para fijar el radio.'],
   note: ['sticky-note', 'Haz clic donde quieras dejar una nota de campo.'],
@@ -260,10 +260,11 @@ function renderHint(html) {
   if (S.tool === 'route_auto') return renderAutoHint();
   if (S.tool === 'delivery') return DLV.hint();
   const [ic, txt] = TOOL_HINT[S.tool] || ['info', ''];
-  h.innerHTML = `<i data-lucide="${ic}"></i><span>${txt}</span><kbd>Esc</kbd>${S.tool === 'route' ? `<button class="btn btn-sm btn-primary" id="hintPart" title="Corta aquí la línea: el siguiente clic empieza otro tramo separado de la misma ruta (tecla S)"><i data-lucide="scissors"></i> Nuevo tramo separado${prtN() ? ` · ${prtN()} listo${prtN() === 1 ? '' : 's'}` : ''}</button>${prtN() ? '<button class="btn btn-sm" id="hintPartSave"><i data-lucide="check"></i> Guardar ruta</button>' : ''}` : ''}${S.tool === 'route' ? '<button class="btn btn-sm btn-primary" id="hintTrace" title="Delinea como rutas todas las calles dentro de una zona"><i data-lucide="wand-sparkles"></i> Trazar pistas de una zona</button>' : ''}<button class="btn btn-sm" id="hintCancel">Cancelar</button>`;
+  h.innerHTML = `<i data-lucide="${ic}"></i><span>${txt}</span><kbd>Esc</kbd>${S.tool === 'route' ? `<button class="btn btn-sm btn-primary" id="hintPart" title="Corta aquí la línea: el siguiente clic empieza otro tramo separado de la misma ruta (tecla S)"><i data-lucide="scissors"></i> Nuevo tramo separado${prtN() ? ` · ${prtN()} listo${prtN() === 1 ? '' : 's'}` : ''}</button>${prtN() ? '<button class="btn btn-sm" id="hintPartJoin" title="Junta el tramo que estás dibujando con el anterior (tecla U)"><i data-lucide="link"></i> Unir con el anterior</button>' : ''}${prtN() ? '<button class="btn btn-sm" id="hintPartSave"><i data-lucide="check"></i> Guardar ruta</button>' : ''}` : ''}${S.tool === 'route' ? '<button class="btn btn-sm btn-primary" id="hintTrace" title="Delinea como rutas todas las calles dentro de una zona"><i data-lucide="wand-sparkles"></i> Trazar pistas de una zona</button>' : ''}<button class="btn btn-sm" id="hintCancel">Cancelar</button>`;
   h.classList.remove('hidden'); icons(h);
   if ($('#hintPart')) $('#hintPart').onclick = () => prtCutDrawing();
   if ($('#hintPartSave')) $('#hintPartSave').onclick = () => prtFinishDrawing();
+  if ($('#hintPartJoin')) $('#hintPartJoin').onclick = () => prtJoinDrawing();
   if ($('#hintTrace')) $('#hintTrace').onclick = () => { setTool('select'); roadTraceDialog(); };
   $('#hintCancel').onclick = () => setTool('select');
 }
@@ -535,6 +536,7 @@ function renderDetail() {
         ${f.kind !== 'route' && zoneRoutes(f).length ? `<button class="btn btn-sm btn-danger" id="dDelRoutes" title="Elimina todas las rutas de esta zona (las trazadas automáticamente y las dibujadas dentro de ella)"><i data-lucide="trash-2"></i> Eliminar rutas de la zona (${zoneRoutes(f).length})</button>` : ''}
         ${f.kind !== 'route' ? '<button class="btn btn-sm" id="dSector"><i data-lucide="grid-3x3"></i> Sectorizar zona (dividir en sectores)</button>' : ''}
         ${f.kind === 'route' ? `<button class="btn btn-sm" id="dPart" title="Dibuja otro tramo de esta misma ruta, aunque esté separado (con huecos)"><i data-lucide="spline"></i> Agregar tramo separado${f.geometry.type === 'MultiLineString' ? ` (${f.geometry.coordinates.length} tramos)` : ''}</button>` : ''}
+        ${f.kind === 'route' && f.geometry.type === 'MultiLineString' ? '<button class="btn btn-sm" id="dPartJoin" title="Une todos los tramos en una sola línea continua"><i data-lucide="link"></i> Unir tramos</button>' : ''}
         ${f.kind === 'route' && f.geometry.type === 'MultiLineString' ? '<button class="btn btn-sm" id="dPartRm" title="Quita uno de los tramos de la ruta"><i data-lucide="eraser"></i> Quitar un tramo</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm btn-primary" id="dSplit" title="Corta la ruta en un punto: quedan 2 tramos unidos, cada uno con su tipo de pista"><i data-lucide="scissors"></i> Dividir ruta en tramos</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm" id="dJoin" title="Pega los extremos y vértices a las rutas cercanas y crea nodos de unión en los cruces"><i data-lucide="git-merge"></i> Unir con rutas cercanas</button>' : ''}
@@ -613,6 +615,7 @@ function renderDetail() {
   if ($('#dSplit')) $('#dSplit').onclick = () => splStart(f);
   if ($('#dPart')) $('#dPart').onclick = () => prtStart(f);
   if ($('#dPartRm')) $('#dPartRm').onclick = () => prtRemoveStart(f);
+  if ($('#dPartJoin')) $('#dPartJoin').onclick = () => prtUnify(f);
   if ($('#dDelRoutes')) $('#dDelRoutes').onclick = () => deleteZoneRoutes(f);
   if ($('#dCorr')) $('#dCorr').onclick = () => corridorDialog(f);
   if ($('#dInside')) $('#dInside').onclick = () => {
@@ -1189,6 +1192,7 @@ function bindUI() {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key.toLowerCase() === 's' && S.tool === 'route') { e.preventDefault(); prtCutDrawing(); return; }
+    if (e.key.toLowerCase() === 'u' && S.tool === 'route') { e.preventDefault(); prtJoinDrawing(); return; }
     const t = KEYS[e.key.toLowerCase()];
     if (t) setTool(t);
   });

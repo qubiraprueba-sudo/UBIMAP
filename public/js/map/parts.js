@@ -58,6 +58,54 @@ function prtCutDrawing() {
   if (PRT.parts.length === n) return toast('Primero dibuja al menos 2 puntos del tramo', 'info');
   toast(`Tramo ${PRT.parts.length} listo. Haz clic donde empieza el siguiente tramo`, 'success', 2500);
 }
+/* Unir: junta el tramo en curso con el anterior (o retoma el anterior) y sigue dibujando desde su final */
+function prtJoinDrawing() {
+  if (S.tool !== 'route') return;
+  if (!PRT.parts.length) return toast('Todavía no hay un tramo cortado para unir', 'info');
+  const n = PRT.parts.length;
+  PRT.cut = true;
+  try { S.draw.changeMode('simple_select'); } catch (e) { /* */ } // cierra el tramo en curso si tiene 2+ puntos
+  PRT.cut = false;
+  let line;
+  if (PRT.parts.length > n) { const b = PRT.parts.pop(), a = PRT.parts.pop(); line = a.concat(b); }
+  else line = PRT.parts.pop();
+  setTimeout(() => {
+    try {
+      const [id] = S.draw.add({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } });
+      S.draw.changeMode('draw_line_string', { featureId: id, from: { type: 'Point', coordinates: line[line.length - 1] } });
+    } catch (e) { toast('No se pudo unir: ' + e.message, 'error'); }
+    prtShowParts();
+    toast('Tramos unidos. Sigue dibujando desde el final', 'success', 2200);
+  }, 0);
+}
+/* Une todos los tramos de una ruta guardada en una sola línea (por cercanía de extremos) */
+function prtChainAll(lines) {
+  const rest = lines.map((l) => l.slice());
+  let cur = rest.shift();
+  const d = (a, b) => turf.distance(a, b, { units: 'meters' });
+  while (rest.length) {
+    let best = null;
+    rest.forEach((l, i) => {
+      const s = cur[0], e = cur[cur.length - 1], ls = l[0], le = l[l.length - 1];
+      for (const [dist, mode] of [[d(e, ls), 'e-s'], [d(e, le), 'e-e'], [d(s, le), 's-e'], [d(s, ls), 's-s']])
+        if (!best || dist < best.dist) best = { i, dist, mode };
+    });
+    const l = rest.splice(best.i, 1)[0];
+    if (best.mode === 'e-s') cur = cur.concat(l);
+    else if (best.mode === 'e-e') cur = cur.concat(l.reverse());
+    else if (best.mode === 's-e') cur = l.concat(cur);
+    else cur = l.reverse().concat(cur);
+  }
+  return cur;
+}
+async function prtUnify(f) {
+  const lines = prtLines(f.geometry);
+  if (lines.length < 2) return toast('La ruta ya es un solo tramo', 'info');
+  if (!(await confirmDialog('Unir tramos', `Se unirán los ${lines.length} tramos de "${f.name}" en una sola línea continua, cubriendo los huecos con líneas rectas entre los extremos más cercanos.`, 'Unir tramos'))) return;
+  const g = { type: 'LineString', coordinates: prtChainAll(lines) };
+  if (await updateFeature(f, { geometry: g, properties: { ...(f.properties || {}), length_m: Math.round(turf.length(g, { units: 'meters' })) } }, true))
+    toast(`Tramos unidos en "${f.name}"`, 'success');
+}
 function prtFinishDrawing() {
   if (S.tool !== 'route') return;
   PRT.finish = true;
