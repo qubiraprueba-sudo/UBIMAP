@@ -97,7 +97,7 @@ function costPanel(tab) {
   if (CST.m) { if (tab) { CST.tab = tab; cstRender(); } return; }
   if (tab) CST.tab = tab;
   const m = openModal({
-    title: 'Costo de envío por ruta', subtitle: 'Cuánto cobrar al cliente según la distancia por pista, el vehículo y el combustible',
+    title: 'Costo de envío por ruta', subtitle: 'Según distancia por pista, vehículo y combustible',
     size: 'cst', body: `<div class="cst-tabs" id="cstTabs"></div><div id="cstBody"></div>`,
     onClose: () => { CST.m = null; if (S.tool === 'cst_pick') setTool('select'); setTemp([]); },
   });
@@ -111,6 +111,7 @@ function cstRender() {
   if (!m) return;
   const T = [['calc', 'calculator', 'Calcular'], ['all', 'list', 'Todos los clientes'], ['cfg', 'settings-2', 'Costos y vehículos']];
   m.el.querySelector('#cstTabs').innerHTML = T.map(([k, ic, l]) => `<button class="${CST.tab === k ? 'on' : ''}" data-ct="${k}"><i data-lucide="${ic}"></i> ${l}</button>`).join('');
+  m.el.querySelector('.modal').classList.toggle('cst-narrow', CST.tab === 'calc');
   m.el.querySelectorAll('[data-ct]').forEach((b) => b.onclick = () => { CST.tab = b.dataset.ct; cstRender(); });
   const box = m.el.querySelector('#cstBody');
   if (CST.tab === 'calc') cstRenderCalc(box);
@@ -133,16 +134,15 @@ function cstRenderCalc(box) {
   const to = CST.to ? S.features.find((f) => f.id === CST.to) : null;
   const R = CST.res;
   box.innerHTML = `
-    <div class="cst-od">
-      <div class="field"><label><i data-lucide="store"></i> Sale desde (tienda / negocio)</label>${cstOriginSel('cstFrom')}</div>
-      <div class="field"><label><i data-lucide="map-pin"></i> Entrega en (cliente)</label>
-        <div class="cst-row">
-          <select class="input sm" id="cstTo"><option value="">— Elige un cliente o un punto del mapa —</option>${pois.map((p) => `<option value="${p.id}" ${to?.id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
-          <button class="btn btn-sm ${S.tool === 'cst_pick' ? 'btn-primary' : ''}" id="cstPick" title="Haz clic en el mapa en la dirección del cliente"><i data-lucide="mouse-pointer-click"></i> En el mapa</button>
-        </div></div>
+    <div class="cst-od2">
+      <div class="cst-odr"><i data-lucide="store" title="Sale desde (tienda / negocio)"></i>${cstOriginSel('cstFrom')}</div>
+      <div class="cst-odr"><i data-lucide="map-pin" title="Entrega en (cliente)"></i>
+        <select class="input sm" id="cstTo"><option value="">Elige el cliente…</option>${pois.map((p) => `<option value="${p.id}" ${to?.id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+        <button class="btn btn-sm btn-icon ${S.tool === 'cst_pick' ? 'btn-primary' : ''}" id="cstPick" title="Elegir en el mapa: haz clic en la dirección del cliente"><i data-lucide="mouse-pointer-click"></i></button>
+      </div>
     </div>
     ${CST.busy ? '<div class="cst-wait"><span class="spin"></span> Calculando rutas por vía…</div>' : ''}
-    ${R ? cstResultHTML(R, c) : (CST.busy ? '' : `<div class="cst-empty"><i data-lucide="route"></i><p>Elige el cliente (o haz clic en el mapa) para calcular la ruta por pista y el costo con cada vehículo.</p></div>`)}`;
+    ${R ? cstResultHTML(R, c) : (CST.busy ? '' : `<div class="cst-empty"><i data-lucide="route"></i><p>Elige el cliente o haz clic en el mapa para calcular el costo con cada vehículo.</p></div>`)}`;
   box.querySelector('#cstFrom')?.addEventListener('change', (e) => { CST.from = Number(e.target.value); cstRun(); });
   box.querySelector('#cstTo').onchange = (e) => {
     CST.to = e.target.value ? Number(e.target.value) : null;
@@ -153,6 +153,8 @@ function cstRenderCalc(box) {
   box.querySelector('#cstPick').onclick = () => cstPickStart();
   box.querySelectorAll('[data-cv]').forEach((tr) => tr.onclick = () => { CST.veh = tr.dataset.cv; cstShowRoute(); cstRender(); });
   if (box.querySelector('#cstSave')) box.querySelector('#cstSave').onclick = cstSaveToClient;
+  const brk = box.querySelector('.cst-brk');
+  if (brk) brk.ontoggle = () => { CST.brk = brk.open; };
   if (box.querySelector('#cstGo')) box.querySelector('#cstGo').onclick = () => { const o2 = cstOrigin(); window.open(`https://www.google.com/maps/dir/?api=1&origin=${o2.geometry.coordinates[1]},${o2.geometry.coordinates[0]}&destination=${CST.toPt[1]},${CST.toPt[0]}&travelmode=driving`, '_blank'); };
 }
 
@@ -165,27 +167,29 @@ function cstResultHTML(R, c) {
   const to = CST.to ? S.features.find((f) => f.id === CST.to) : null;
   const r = sel.r;
   return `
-    <table class="cst-tbl">
-      <thead><tr><th>Vehículo</th><th>Por vía</th><th>Tiempo</th><th>Combustible</th><th>Costo</th><th>Cobrar</th></tr></thead>
-      <tbody>${rows.map(({ v, r: x }) => `<tr data-cv="${v.id}" class="${sel.v.id === v.id ? 'on' : ''} ${x.fuera ? 'off' : ''}">
-        <td><i data-lucide="${v.icon || 'truck'}"></i> ${esc(v.name)}${best?.v.id === v.id ? ' <em class="cst-best">más barato</em>' : ''}${x.fuera ? ` <em class="cst-out">fuera de alcance (máx. ${v.maxkm} km)</em>` : ''}</td>
-        <td>${x.km.toFixed(2)} km</td><td>${cstMin(x.minIda)}</td><td>${x.gal.toFixed(2)} gal · ${cstS(x.comb)}</td><td>${cstS(x.costo)}</td><td><b>${cstS(x.precio)}</b></td></tr>`).join('')}</tbody>
-    </table>
-    <div class="cst-det">
-      <div class="cst-big"><span>Cobrar al cliente · ${esc(sel.v.name)}</span><b>${cstS(r.precio)}</b><small>Ganancia ${cstS(r.ganancia)} · ${r.km.toFixed(2)} km por vía${to ? ` hasta ${esc(to.name)}` : ''}</small></div>
+    <div class="cst-vs">${rows.map(({ v, r: x }) => `<button type="button" data-cv="${v.id}" class="cst-v ${sel.v.id === v.id ? 'on' : ''} ${x.fuera ? 'off' : ''}" title="${x.fuera ? `Fuera de alcance (máx. ${v.maxkm} km)` : `Combustible ${x.gal.toFixed(2)} gal · ${cstS(x.comb)} · costo ${cstS(x.costo)}`}">
+        <span class="cst-vn"><i data-lucide="${v.icon || 'truck'}"></i><span>${esc(v.name)}</span></span>
+        <b>${x.fuera ? '—' : cstS(x.precio)}</b>
+        <small>${x.fuera ? `<span class="cst-out">fuera de alcance</span>` : `${x.km.toFixed(2)} km · ${cstMin(x.minIda)}${best?.v.id === v.id ? ' <em class="cst-best">más barato</em>' : ` · costo ${cstS(x.costo)}`}`}</small>
+      </button>`).join('')}</div>
+    <div class="cst-big">
+      <div><span>Cobrar al cliente · ${esc(sel.v.name)}</span><b>${cstS(r.precio)}</b></div>
+      <small>Ganancia <b>${cstS(r.ganancia)}</b><br>${r.km.toFixed(2)} km por vía${to ? `<br>hasta ${esc(to.name)}` : ''}</small>
+    </div>
+    <details class="cst-brk" ${CST.brk ? 'open' : ''}><summary>Desglose del costo <span>${cstS(r.costo)}</span></summary>
       <dl>
-        <dt>Recorrido ${c.vuelta ? '(ida y vuelta)' : '(solo ida)'}</dt><dd>${r.kmTot.toFixed(2)} km · ${CST_PERFIL[sel.v.perfil]}</dd>
-        <dt>Combustible · ${esc(r.fuel.name)}</dt><dd>${r.gal.toFixed(3)} gal × ${cstS(r.fuel.price)} = <b>${cstS(r.comb)}</b> <span>(${sel.v.kmgal} km/gal)</span></dd>
-        <dt>Desgaste (llantas, aceite, mantenimiento)</dt><dd>${r.kmTot.toFixed(2)} km × ${cstS(sel.v.desg)} = <b>${cstS(r.desg)}</b></dd>
-        <dt>Repartidor</dt><dd>${cstMin(r.min)} × ${cstS(c.pagoHora)}/h = <b>${cstS(r.pago)}</b> <span>(incluye ${c.espera} min de entrega)</span></dd>
+        <dt>Recorrido ${c.vuelta ? '(ida y vuelta)' : '(solo ida)'}</dt><dd>${r.kmTot.toFixed(2)} km <span>· ${sel.v.perfil === 'car' ? 'pistas y avenidas' : 'calles locales'}</span></dd>
+        <dt>Combustible · ${esc(r.fuel.name)}</dt><dd>${r.gal.toFixed(3)} gal × ${cstS(r.fuel.price)} = <b>${cstS(r.comb)}</b></dd>
+        <dt>Desgaste</dt><dd>${r.kmTot.toFixed(2)} km × ${cstS(sel.v.desg)} = <b>${cstS(r.desg)}</b></dd>
+        <dt>Repartidor <span>(+${c.espera} min entrega)</span></dt><dd>${cstMin(r.min)} × ${cstS(c.pagoHora)}/h = <b>${cstS(r.pago)}</b></dd>
         ${c.fijo ? `<dt>Costo fijo por pedido</dt><dd><b>${cstS(c.fijo)}</b></dd>` : ''}
-        <dt>Costo total del envío</dt><dd><b>${cstS(r.costo)}</b></dd>
-        <dt>Margen ${c.margen}% · mínimo ${cstS(c.minimo)}${c.redondeo ? ` · redondeo ${cstS(c.redondeo)}` : ''}</dt><dd><b>${cstS(r.precio)}</b></dd>
+        <dt class="tot">Costo total</dt><dd class="tot"><b>${cstS(r.costo)}</b></dd>
+        <dt>Margen ${c.margen}% · mín. ${cstS(c.minimo)}${c.redondeo ? ` · redondeo ${cstS(c.redondeo)}` : ''}</dt><dd><b>${cstS(r.precio)}</b></dd>
       </dl>
-      <div class="cst-act">
-        ${to ? `<button class="btn btn-sm btn-primary" id="cstSave"><i data-lucide="save"></i> Guardar en ${esc(to.name)}</button>` : '<span class="subtle">Para guardarlo en el mapa, elige un cliente marcado como punto.</span>'}
-        <button class="btn btn-sm" id="cstGo"><i data-lucide="external-link"></i> Ver en Google Maps</button>
-      </div>
+    </details>
+    <div class="cst-act">
+      ${to ? `<button class="btn btn-sm btn-primary" id="cstSave"><i data-lucide="save"></i> Guardar en ${esc(to.name)}</button>` : '<span class="subtle cst-hint">Elige un cliente del mapa para guardarlo.</span>'}
+      <button class="btn btn-sm" id="cstGo" title="Ver en Google Maps"><i data-lucide="external-link"></i> Google Maps</button>
     </div>`;
 }
 
