@@ -167,13 +167,15 @@ function currentData() {
   let list = S.editing ? S.features.filter((f) => f.id !== S.editing.id) : S.features;
   if (S.hideLinked) list = list.filter((f) => !isLinked(f));
   // Proyectos de envíos: el precio va junto al nombre de cada punto
-  if (typeof shpActive === 'function' && shpActive() && shpZones().length) {
-    list = list.map((f) => {
-      if (f.kind !== 'poi' || f.properties?.es_tienda || f.geometry?.type !== 'Point') return f;
-      const z = shpFind(f.geometry.coordinates);
-      return { ...f, name: `${f.name} · ${z ? UBM.money(UBM.shipCost(z)) : 'sin cobertura'}` };
-    });
-  }
+  const zonesOn = typeof shpActive === 'function' && shpActive() && shpZones().length > 0;
+  list = list.map((f) => {
+    if (f.kind !== 'poi' || f.properties?.es_tienda || f.geometry?.type !== 'Point') return f;
+    const er = f.properties?.envio_ruta;
+    if (er?.precio != null) return { ...f, name: `${f.name} · ${UBM.money(er.precio)}` }; // costo por ruta calculado
+    if (!zonesOn) return f;
+    const z = shpFind(f.geometry.coordinates);
+    return { ...f, name: `${f.name} · ${z ? UBM.money(UBM.shipCost(z)) : 'sin cobertura'}` };
+  });
   return UBM.toGeoJSON(list, { hidden });
 }
 function refreshMap() {
@@ -542,7 +544,7 @@ function renderDetail() {
     </div>
     <div class="detail-body">
       ${isLinked(f) ? `<div class="d-linked"><i data-lucide="link-2"></i><span>Vinculado desde <b>${esc(f.src_project_name || 'otro proyecto')}</b>${f.src_project_code ? ` (${esc(f.src_project_code)})` : ''}. Lo que cambies aquí se guarda también en ese proyecto.</span></div>` : ''}
-      ${f.kind === 'poi' ? shpPoiHTML(f) : ''}
+      ${f.kind === 'poi' ? cstPoiHTML(f) + shpPoiHTML(f) : ''}
       <div class="field"><label>Nombre</label><input class="input" id="dName" value="${esc(f.name)}"></div>
       <div class="field"><label>Categoría</label><select class="input" id="dCat">${catSelectOptions(f.kind, f.category)}</select></div>
       <div class="field"><label>Color</label><div class="colors" id="dColors">${[...new Set([cat.color, ...PALETTE])].map((c) => `<button style="background:${c}" data-c="${c}" class="${c === f.color ? 'on' : ''}"></button>`).join('')}<input type="color" id="dColor" value="${f.color.slice(0, 7)}" style="width:24px;height:24px;border:0;padding:0;background:none;cursor:pointer"></div></div>
@@ -637,6 +639,7 @@ function renderDetail() {
   if ($('#dTrace')) $('#dTrace').onclick = () => roadTraceDialog(f);
   if ($('#dSplit')) $('#dSplit').onclick = () => splStart(f);
   document.querySelectorAll('[data-shipcfg]').forEach((b) => b.onclick = () => shipPanel());
+  document.querySelectorAll('[data-cstcalc]').forEach((b) => b.onclick = () => cstCalcFor(b.dataset.cstcalc));
   if ($('#dPart')) $('#dPart').onclick = () => prtStart(f);
   if ($('#dPartRm')) $('#dPartRm').onclick = () => prtRemoveStart(f);
   if ($('#dPartJoin')) $('#dPartJoin').onclick = () => prtUnify(f);
@@ -978,7 +981,7 @@ function renderList() {
     return `<div class="el-group ${closed ? 'closed' : ''}"><h5 data-g="${k}">${svgIcon('ChevronDown', 12)}<span>${UBM.KIND_LABEL[k]}</span>${sum ? `<span class="km">· ${sum}</span>` : ''}<span class="n">${items.length}</span>${S.pick ? (() => { const own = items.filter((f) => !isLinked(f)); const all = own.length && own.every((f) => S.pick.has(f.id)); return `<button class="g-pick ${all ? 'on' : ''}" data-gpick="${k}" title="${all ? 'Quitar' : 'Seleccionar'} todos los ${UBM.KIND_LABEL[k].toLowerCase()} de la lista">${svgIcon('Check', 11)} Todos</button>`; })() : ''}<button class="g-eye ${S.hiddenKinds.has(k) ? 'off' : ''}" data-geye="${k}" title="${S.hiddenKinds.has(k) ? 'Mostrar' : 'Ocultar'} todos los ${UBM.KIND_LABEL[k].toLowerCase()} en el mapa">${svgIcon(S.hiddenKinds.has(k) ? 'EyeOff' : 'Eye', 14)}</button></h5>${closed ? '' : items.map((f) => {
       const cat = UBM.cat(k, f.category), mm = UBM.metrics(f);
       const metric = Array.isArray(f.properties?.paradas) ? `${f.properties.paradas.length - 1} par.` : mm.length ? fmtDist(mm.length) : mm.area ? fmtArea(mm.area) : '';
-      const shipTxt = k === 'poi' && shipList ? (f.properties?.es_tienda ? 'Tienda' : (() => { const z = shpFind(f.geometry.coordinates); return z ? `Envío ${UBM.money(UBM.shipCost(z))}` : 'Sin cobertura'; })()) : '';
+      const shipTxt = k === 'poi' && f.properties?.envio_ruta?.precio != null && !f.properties?.es_tienda ? `Envío ${UBM.money(f.properties.envio_ruta.precio)} (${f.properties.envio_ruta.vehiculo || 'ruta'})` : k === 'poi' && shipList ? (f.properties?.es_tienda ? 'Tienda' : (() => { const z = shpFind(f.geometry.coordinates); return z ? `Envío ${UBM.money(UBM.shipCost(z))}` : 'Sin cobertura'; })()) : '';
       const sub = [shipTxt, cat.name, k === 'poi' ? (f.properties?.estado || f.properties?.direccion) : f.properties?.tipo_via].filter(Boolean).join(' · ');
       if (S.pick) pickVis.push(f);
       const pk = S.pick ? (isLinked(f) ? `<span class="pk dis" title="Elemento vinculado: se elimina desde su proyecto">${svgIcon('Link2', 12)}</span>` : `<span class="pk ${S.pick.has(f.id) ? 'on' : ''}">${svgIcon('Check', 12)}</span>`) : '';

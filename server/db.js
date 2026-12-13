@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS project_links (
   CHECK (project_id <> source_id)
 );
 CREATE INDEX IF NOT EXISTS idx_links_source ON project_links(source_id);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS settings JSONB NOT NULL DEFAULT '{}'::jsonb;
 `;
 
 async function doInit() {

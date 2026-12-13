@@ -95,6 +95,20 @@ router.put('/projects/:id', wrap(async (req, res) => {
   res.json(rows[0]);
 }));
 
+// Ajustes del proyecto (p. ej. costos de envío): se guarda una clave a la vez
+router.put('/projects/:id/settings', wrap(async (req, res) => {
+  const cur = await loadProject(req, res);
+  if (!cur) return;
+  const key = String(req.body?.key || '');
+  if (!/^[a-z_]{1,40}$/.test(key)) return res.status(400).json({ error: 'Clave no válida' });
+  const val = JSON.stringify(req.body?.value ?? null);
+  if (val.length > 50000) return res.status(400).json({ error: 'Ajuste demasiado grande' });
+  const { rows } = await db.query(
+    `UPDATE projects SET settings = COALESCE(settings, '{}'::jsonb) || jsonb_build_object($1::text, $2::jsonb) WHERE id=$3 RETURNING settings`,
+    [key, val, cur.id]);
+  res.json(rows[0].settings);
+}));
+
 router.delete('/projects/:id', wrap(async (req, res) => {
   const cur = await loadProject(req, res);
   if (!cur) return;
