@@ -700,6 +700,69 @@ async function deleteZoneRoutes(z) {
   } catch (e) { toast(e.message, 'error'); } finally { saving(false); }
 }
 
+/* ---------- Selección múltiple en la lista (eliminar varios a la vez) ---------- */
+function pickToggle(on = !S.pick) {
+  S.pick = on ? new Set() : null; S.pickLast = null;
+  if (on) select(null);
+  $('#elPickBtn').classList.toggle('on', !!S.pick);
+  renderList();
+  if (on) toast('Toca los elementos para marcarlos. Mayús + clic marca un rango. Usa el buscador para encontrar, por ejemplo, "Sector".', 'info', 4500);
+}
+function pickRow(id, shift, vis) {
+  const f = S.features.find((x) => x.id === id);
+  if (!f || isLinked(f)) return;
+  const ids = vis.filter((x) => !isLinked(x)).map((x) => x.id);
+  if (shift && S.pickLast != null && ids.includes(S.pickLast)) {
+    const [a, b] = [ids.indexOf(S.pickLast), ids.indexOf(id)].sort((x, y) => x - y);
+    const on = !S.pick.has(id);
+    ids.slice(a, b + 1).forEach((x) => (on ? S.pick.add(x) : S.pick.delete(x)));
+  } else S.pick.has(id) ? S.pick.delete(id) : S.pick.add(id);
+  S.pickLast = id;
+  renderList();
+}
+function pickBind(list, vis, groups) {
+  const bar = $('#elPickBar');
+  if (!S.pick) { bar.classList.add('hidden'); return; }
+  // limpia ids que ya no existen
+  const alive = new Set(S.features.map((f) => f.id));
+  [...S.pick].forEach((id) => { if (!alive.has(id)) S.pick.delete(id); });
+  list.querySelectorAll('[data-gpick]').forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    const own = (groups[b.dataset.gpick] || []).filter((f) => !isLinked(f));
+    const all = own.every((f) => S.pick.has(f.id));
+    own.forEach((f) => (all ? S.pick.delete(f.id) : S.pick.add(f.id)));
+    renderList();
+  });
+  const own = vis.filter((f) => !isLinked(f));
+  const allVis = own.length && own.every((f) => S.pick.has(f.id));
+  const n = S.pick.size;
+  const area = [...S.pick].map((id) => S.features.find((f) => f.id === id)).reduce((a, f) => a + (UBM.metrics(f).area || 0), 0);
+  bar.classList.remove('hidden');
+  bar.innerHTML = `<div class="pb-info"><b>${n}</b> seleccionado${n === 1 ? '' : 's'}${area ? ` <span>${fmtArea(area)}</span>` : ''}</div>
+    <button class="btn btn-sm" id="pbAll">${allVis ? 'Quitar todos' : `Todos (${own.length})`}</button>
+    <button class="btn btn-sm" id="pbCancel">Cancelar</button>
+    <button class="btn btn-sm btn-danger" id="pbDel" ${n ? '' : 'disabled'}>${svgIcon('Trash2', 14)} Eliminar${n ? ` ${n}` : ''}</button>`;
+  $('#pbAll').onclick = () => { own.forEach((f) => (allVis ? S.pick.delete(f.id) : S.pick.add(f.id))); renderList(); };
+  $('#pbCancel').onclick = () => pickToggle(false);
+  $('#pbDel').onclick = pickDelete;
+}
+async function pickDelete() {
+  const list = [...S.pick].map((id) => S.features.find((f) => f.id === id)).filter((f) => f && !isLinked(f));
+  if (!list.length) return;
+  const names = list.slice(0, 6).map((f) => f.name).join(', ') + (list.length > 6 ? ` y ${list.length - 6} más` : '');
+  if (!(await confirmDialog('Eliminar elementos', `Se eliminarán ${list.length} elemento${list.length === 1 ? '' : 's'} del mapa: ${names}. Esta acción no se puede deshacer.`, `Eliminar ${list.length}`))) return;
+  try {
+    saving(true);
+    const ids = list.map((f) => f.id);
+    const r = await API.post(`/projects/${PID}/features/bulk-delete`, { ids });
+    const del = new Set(ids);
+    S.features = S.features.filter((x) => !del.has(x.id));
+    S.pick = new Set();
+    refreshMap(); renderList(); renderAnalysis(); renderDetail();
+    toast(`${r.deleted} elemento${r.deleted === 1 ? '' : 's'} eliminado${r.deleted === 1 ? '' : 's'}`, 'success');
+  } catch (e) { toast(e.message, 'error'); } finally { saving(false); }
+}
+
 async function deleteFeature(f) {
   if (!(await confirmDialog('Eliminar elemento', `¿Eliminar "${f.name}" del mapa? Esta acción no se puede deshacer.`))) return;
   try {
@@ -903,23 +966,27 @@ function renderList() {
     cat: (a, b) => UBM.cat(a.kind, a.category).name.localeCompare(UBM.cat(b.kind, b.category).name) || a.name.localeCompare(b.name, 'es', { numeric: true }),
   };
   let total = 0;
+  const pickVis = [], pickGroups = {};
   const html = Object.keys(UBM.KIND_LABEL).map((k) => {
     const items = S.features.filter((f) => f.kind === k && match(f));
     if (sorters[F.sort]) items.sort(sorters[F.sort]);
     if (!items.length) return '';
     total += items.length;
+    pickGroups[k] = items;
     const closed = S.collapsed.has(k);
     const sum = k === 'route' ? fmtDist(items.reduce((a, f) => a + (UBM.metrics(f).length || 0), 0)) : k === 'zone' ? fmtArea(items.reduce((a, f) => a + (UBM.metrics(f).area || 0), 0)) : '';
-    return `<div class="el-group ${closed ? 'closed' : ''}"><h5 data-g="${k}">${svgIcon('ChevronDown', 12)}<span>${UBM.KIND_LABEL[k]}</span>${sum ? `<span class="km">· ${sum}</span>` : ''}<span class="n">${items.length}</span><button class="g-eye ${S.hiddenKinds.has(k) ? 'off' : ''}" data-geye="${k}" title="${S.hiddenKinds.has(k) ? 'Mostrar' : 'Ocultar'} todos los ${UBM.KIND_LABEL[k].toLowerCase()} en el mapa">${svgIcon(S.hiddenKinds.has(k) ? 'EyeOff' : 'Eye', 14)}</button></h5>${closed ? '' : items.map((f) => {
+    return `<div class="el-group ${closed ? 'closed' : ''}"><h5 data-g="${k}">${svgIcon('ChevronDown', 12)}<span>${UBM.KIND_LABEL[k]}</span>${sum ? `<span class="km">· ${sum}</span>` : ''}<span class="n">${items.length}</span>${S.pick ? (() => { const own = items.filter((f) => !isLinked(f)); const all = own.length && own.every((f) => S.pick.has(f.id)); return `<button class="g-pick ${all ? 'on' : ''}" data-gpick="${k}" title="${all ? 'Quitar' : 'Seleccionar'} todos los ${UBM.KIND_LABEL[k].toLowerCase()} de la lista">${svgIcon('Check', 11)} Todos</button>`; })() : ''}<button class="g-eye ${S.hiddenKinds.has(k) ? 'off' : ''}" data-geye="${k}" title="${S.hiddenKinds.has(k) ? 'Mostrar' : 'Ocultar'} todos los ${UBM.KIND_LABEL[k].toLowerCase()} en el mapa">${svgIcon(S.hiddenKinds.has(k) ? 'EyeOff' : 'Eye', 14)}</button></h5>${closed ? '' : items.map((f) => {
       const cat = UBM.cat(k, f.category), mm = UBM.metrics(f);
       const metric = Array.isArray(f.properties?.paradas) ? `${f.properties.paradas.length - 1} par.` : mm.length ? fmtDist(mm.length) : mm.area ? fmtArea(mm.area) : '';
       const shipTxt = k === 'poi' && shipList ? (f.properties?.es_tienda ? 'Tienda' : (() => { const z = shpFind(f.geometry.coordinates); return z ? `Envío ${UBM.money(UBM.shipCost(z))}` : 'Sin cobertura'; })()) : '';
       const sub = [shipTxt, cat.name, k === 'poi' ? (f.properties?.estado || f.properties?.direccion) : f.properties?.tipo_via].filter(Boolean).join(' · ');
-      return `<div class="el ${f.id === S.sel ? 'sel' : ''} ${f.visible ? '' : 'hidden-el'}" data-id="${f.id}">
+      if (S.pick) pickVis.push(f);
+      const pk = S.pick ? (isLinked(f) ? `<span class="pk dis" title="Elemento vinculado: se elimina desde su proyecto">${svgIcon('Link2', 12)}</span>` : `<span class="pk ${S.pick.has(f.id) ? 'on' : ''}">${svgIcon('Check', 12)}</span>`) : '';
+      return `<div class="el ${f.id === S.sel ? 'sel' : ''} ${f.visible ? '' : 'hidden-el'} ${S.pick?.has(f.id) ? 'picked' : ''}" data-id="${f.id}">${pk}
         <span class="sw" style="background:${f.color}">${svgIcon(cat.icon || KIND_SVG[k], 13)}</span>
         <div class="tx"><b>${esc(f.name)}</b><span>${isLinked(f) ? `<i class="el-link" title="Vinculado desde el proyecto ${esc(f.src_project_name || '')}">${svgIcon('Link2', 11)} ${esc(f.src_project_name || 'otro proyecto')}</i> · ` : ''}${esc(sub)}</span></div>
         ${metric ? `<span class="mt">${esc(metric)}</span>` : ''}
-        <button class="btn btn-ghost btn-sm btn-icon eye ${f.visible ? '' : 'off'}" data-eye="${f.id}" title="${f.visible ? 'Ocultar' : 'Mostrar'}">${svgIcon(f.visible ? 'Eye' : 'EyeOff', 14)}</button>
+        ${S.pick ? '' : `<button class="btn btn-ghost btn-sm btn-icon eye ${f.visible ? '' : 'off'}" data-eye="${f.id}" title="${f.visible ? 'Ocultar' : 'Mostrar'}">${svgIcon(f.visible ? 'Eye' : 'EyeOff', 14)}</button>`}
       </div>`;
     }).join('')}</div>`;
   }).join('');
@@ -939,7 +1006,9 @@ function renderList() {
   list.querySelectorAll('[data-g]').forEach((h) => h.onclick = () => {
     const k = h.dataset.g; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); renderList();
   });
+  pickBind(list, pickVis, pickGroups);
   list.querySelectorAll('.el').forEach((el) => el.onclick = (e) => {
+    if (S.pick) return pickRow(Number(el.dataset.id), e.shiftKey, pickVis);
     if (e.target.closest('[data-eye]')) return;
     const f = S.features.find((x) => x.id === Number(el.dataset.id));
     setTool('select'); select(f.id); zoomTo(f);
@@ -1209,6 +1278,7 @@ function bindUI() {
   $('#btnPrint').onclick = printDialog;
   $('#elFilter').oninput = renderList;
   $('#elFBtn').onclick = () => { S.lfOpen = !S.lfOpen; renderList(); };
+  $('#elPickBtn').onclick = () => pickToggle();
   S.map.on('click', radiusClick);
   S.map.on('mousemove', radiusMove);
   S.map.on('click', (e) => {
@@ -1222,6 +1292,8 @@ function bindUI() {
   const KEYS = { v: 'select', p: 'poi', r: 'route', a: 'route_auto', d: 'delivery', z: 'zone', c: 'radius', t: 'reach', n: 'note', m: 'measure_line' };
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select') || document.querySelector('.modal-backdrop')) return;
+    if (e.key === 'Escape' && S.pick) return pickToggle(false);
+    if ((e.key === 'Delete' || e.key === 'Backspace') && S.pick?.size) { e.preventDefault(); return pickDelete(); }
     if (e.key === 'Escape') { if (S.editing) cancelEditShape(); else setTool('select'); select(null); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel && S.tool === 'select' && !S.editing) {
       const f = S.features.find((x) => x.id === S.sel); if (f) deleteFeature(f); return;
