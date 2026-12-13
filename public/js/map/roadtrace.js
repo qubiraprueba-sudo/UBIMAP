@@ -14,6 +14,8 @@ const RT_HW_NAME = { motorway: 'Autopista', trunk: 'Vía expresa', primary: 'Ave
   residential: 'Calle', unclassified: 'Calle', living_street: 'Calle', road: 'Calle', service: 'Pasaje / servicio', track: 'Trocha',
   footway: 'Peatonal', path: 'Sendero', pedestrian: 'Peatonal', cycleway: 'Ciclovía', steps: 'Escalera' };
 
+/* Trochas y peatonales llevan su propia categoría (color y línea discontinua) */
+const rtCatFor = (r, cat) => r.main.cls === 'track' ? 'trocha' : r.main.cls === 'path' ? 'peatonal' : cat;
 const rtKey = (c) => `${c[0].toFixed(7)},${c[1].toFixed(7)}`;
 const rtRound = (c) => [+c[0].toFixed(7), +c[1].toFixed(7)];
 
@@ -140,18 +142,18 @@ function roadTraceDialog(zone) {
   const m = openModal({
     title: 'Trazar pistas de la zona',
     subtitle: 'Delinea como Rutas todas las calles de OpenStreetMap que están dentro de la zona.',
-    body: `
+    body: `<div class="rt-opts">
       <div class="field"><label>Zona</label><select class="input" id="rtZone">${zones.map((z) => `<option value="${z.id}" ${z.id === zone.id ? 'selected' : ''}>${esc(z.name)} · ${esc(UBM.cat(z.kind, z.category).name)}</option>`).join('')}</select></div>
       <div class="field"><label>Tipos de vía</label>
-        <div style="display:grid;gap:6px">${RT_TYPES.map((t) => `<label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" data-rt="${t.id}" ${t.on ? 'checked' : ''}> ${t.name}</label>`).join('')}</div></div>
+        <div style="display:grid;gap:6px">${RT_TYPES.map((t) => `<label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" data-rt="${t.id}" ${t.on ? 'checked' : ''}> ${t.name}${t.id === 'track' || t.id === 'path' ? `<i title="Color propio" style="margin-left:auto;width:26px;border-top:4px dashed ${UBM.cat('route', t.id === 'track' ? 'trocha' : 'peatonal').color}"></i>` : ''}</label>`).join('')}</div></div>
       <div class="row" style="gap:12px">
-        <div class="field" style="flex:1"><label>Categoría de ruta</label><select class="input" id="rtCat">${cats.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="field" style="flex:1"><label>Categoría de ruta <span class="subtle" style="font-weight:400">(trochas y peatonales usan la suya)</span></label><select class="input" id="rtCat">${cats.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
         <div class="field" style="flex:0 0 120px"><label>Largo mínimo (m)</label><input class="input" id="rtMin" type="number" min="0" value="15"></div>
       </div>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:6px"><input type="checkbox" id="rtStreet" checked> Una ruta por calle (unir los tramos con el mismo nombre)</label>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="rtSkip" checked> Omitir calles ya trazadas en esta zona</label>
-      <div id="rtRes" style="margin-top:12px"></div>`,
-    foot: '<button class="btn" data-close>Cancelar</button><button class="btn" id="rtPrev"><i data-lucide="eye"></i> Vista previa</button><button class="btn btn-primary" id="rtOk" disabled><i data-lucide="spline"></i> Crear rutas</button>',
+      </div><div id="rtRes" style="margin-top:12px"></div>`,
+    foot: '<button class="btn" data-close>Cancelar</button><button class="btn rt-back" id="rtBack" title="Volver a las opciones"><i data-lucide="sliders-horizontal"></i> Opciones</button><button class="btn" id="rtPrev"><i data-lucide="eye"></i> Vista previa</button><button class="btn btn-primary" id="rtOk" disabled><i data-lucide="spline"></i> Crear rutas</button>',
     onClose: () => setTemp([]),
   });
   const el = m.el, $r = el.querySelector('#rtRes'), okB = el.querySelector('#rtOk');
@@ -180,26 +182,31 @@ function roadTraceDialog(zone) {
       if (skipped) list = list.filter((r) => !done.has(r.name));
       result = { zone: z, list };
       const km = list.reduce((s, r) => s + r.length, 0);
-      const color = UBM.cat('route', el.querySelector('#rtCat').value).color;
-      setTemp(list.map((r) => ({ type: 'Feature', geometry: r.geometry, properties: { color } })));
-      try { S.map.fitBounds(turf.bbox(z.geometry), { padding: 60, maxZoom: 17 }); } catch (e) { /* */ }
+      const cat = el.querySelector('#rtCat').value;
+      setTemp(list.map((r) => ({ type: 'Feature', geometry: r.geometry, properties: { color: UBM.cat('route', rtCatFor(r, cat)).color } })));
+      const nT = list.filter((r) => r.main.cls === 'track').length, nP = list.filter((r) => r.main.cls === 'path').length;
+      try { S.map.fitBounds(turf.bbox(z.geometry), { padding: el.classList.contains('rt-float') ? { top: 60, bottom: 60, left: 60, right: 400 } : 60, maxZoom: 17 }); } catch (e) { /* */ }
       $r.innerHTML = list.length ? `
         <div class="stat-grid" style="margin-bottom:8px"><div class="stat"><b>${list.length}</b><span>Rutas a crear</span></div><div class="stat"><b>${fmtDist(km)}</b><span>Longitud total</span></div></div>
         ${skipped ? `<p class="subtle" style="font-size:12px;margin:0 0 6px">${skipped} calles omitidas (ya trazadas).</p>` : ''}
+        ${nT || nP ? `<div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin:0 0 6px">${nT ? `<span style="display:flex;align-items:center;gap:6px"><i style="width:22px;border-top:4px dashed ${UBM.cat('route', 'trocha').color}"></i>${nT} trochas</span>` : ''}${nP ? `<span style="display:flex;align-items:center;gap:6px"><i style="width:22px;border-top:4px dashed ${UBM.cat('route', 'peatonal').color}"></i>${nP} peatonales</span>` : ''}</div>` : ''}
         <div style="max-height:170px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:4px 10px;font-size:12.5px">
-          ${list.map((r) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--border)"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</span><span class="subtle" style="flex:none">${fmtDist(r.length)}</span></div>`).join('')}
+          ${list.map((r) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--border)"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px"><i style="flex:none;width:8px;height:8px;border-radius:50%;background:${UBM.cat('route', rtCatFor(r, el.querySelector('#rtCat').value)).color}"></i>${esc(r.name)}</span><span class="subtle" style="flex:none">${fmtDist(r.length)}</span></div>`).join('')}
         </div>` : `<p class="subtle" style="font-size:12.5px;margin:0">${skipped ? 'Todas las calles de esta zona ya están trazadas.' : 'No se encontraron vías de esos tipos dentro de la zona.'}</p>`;
       okB.disabled = !list.length;
       okB.innerHTML = `<i data-lucide="spline"></i> Crear ${list.length} rutas`; icons(okB);
     } catch (e) { $r.innerHTML = `<p style="color:var(--danger);font-size:12.5px;margin:0">${esc(e.message)}</p>`; cache = { zid: null }; }
     finally { pb.disabled = false; }
   };
-  el.querySelector('#rtPrev').onclick = preview;
+  // Vista previa: el diálogo pasa a ventana flotante para ver las calles en el mapa
+  const setFloat = (on) => { el.classList.toggle('rt-float', on); };
+  el.querySelector('#rtPrev').onclick = async () => { setFloat(true); await preview(); };
+  el.querySelector('#rtBack').onclick = () => setFloat(false);
   okB.onclick = async () => {
     if (!result) return;
-    const cat = el.querySelector('#rtCat').value, color = UBM.cat('route', cat).color, z = result.zone;
+    const cat = el.querySelector('#rtCat').value, z = result.zone;
     const body = result.list.map((r) => ({
-      kind: 'route', category: cat, name: r.name, color, geometry: r.geometry,
+      kind: 'route', category: rtCatFor(r, cat), name: r.name, color: UBM.cat('route', rtCatFor(r, cat)).color, geometry: r.geometry,
       description: `Trazada automáticamente desde OpenStreetMap (zona "${z.name}").`,
       properties: {
         modo: r.main.cls === 'path' ? 'Peatonal' : 'Vehicular',

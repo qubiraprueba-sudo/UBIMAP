@@ -692,3 +692,15 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; b
 .lg-heat-l { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-3); }
 .lg-note { margin: 4px 0 0; font-size: 10.5px; color: var(--text-3); }
 .lg-dark { background: #64748b; border-radius: 5px; padding: 1px 6px; display: grid; place-items: center; }
+
+/* ---------- Trazar pistas: vista previa flotante ---------- */
+.modal-backdrop .rt-back { display: none; }
+.modal-backdrop.rt-float { background: transparent; backdrop-filter: none; pointer-events: none; align-items: flex-start; justify-content: flex-end; padding: 70px 320px 0 0; }
+.modal-backdrop.rt-float .modal { pointer-events: auto; max-width: 360px; max-height: calc(100vh - 110px); box-shadow: 0 18px 40px rgba(8, 15, 30, .28); }
+.modal-backdrop.rt-float .modal-head p,
+.modal-backdrop.rt-float .rt-opts,
+.modal-backdrop.rt-float #rtPrev { display: none; }
+.modal-backdrop.rt-float .rt-back { display: inline-flex; }
+.modal-backdrop.rt-float #rtRes { margin-top: 0 !important; }
+.modal-backdrop.rt-float .modal-foot { gap: 6px; flex-wrap: wrap; }
+@media (max-width: 900px) { .modal-backdrop.rt-float { padding: 70px 12px 0 0; } }

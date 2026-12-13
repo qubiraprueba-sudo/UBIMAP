@@ -46,6 +46,8 @@ UBM.CATS = {
     { id: 'alternativa', name: 'Ruta alternativa', color: '#7c3aed', dash: true },
     { id: 'evacuacion', name: 'Ruta de evacuación', color: '#16a34a', dash: true },
     { id: 'peligrosa', name: 'Ruta peligrosa', color: '#dc2626', dash: true },
+    { id: 'trocha', name: 'Trocha / camino sin asfaltar', color: '#a16207', dash: true },
+    { id: 'peatonal', name: 'Peatonal / escalera / ciclovía', color: '#db2777', dash: true },
   ],
   radius: [
     { id: 'influencia', name: 'Área de influencia', color: '#1f5eff' },
