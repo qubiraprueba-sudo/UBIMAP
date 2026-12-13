@@ -136,6 +136,7 @@ function onStyleLoad() {
   svAddLayers(map);
   envApply(map);
   trfApply(map);
+  if (typeof ffApply === 'function') ffApply(map);
   rsAddLayers(map);
   if (SV.open) { svEnsureTiles(map); svRoadsHint(map, false); }
   if (S.sel) map.setFeatureState({ source: 'ubm', id: S.sel }, { sel: true });

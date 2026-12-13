@@ -32,8 +32,13 @@ async function rtOverpass(geom, onStep = () => {}) {
   if (turf.area(geom) > 30e6) throw new Error('La zona es demasiado grande (máx. 30 km²).');
   const q = `[out:json][timeout:60];way["highway"](poly:"${polyString(geom)}");out tags geom;`;
   onStep('Consultando calles de OpenStreetMap… (puede tardar hasta 1 minuto)');
+  return ovRun(q, 70000);
+}
+
+/* Consulta Overpass: servidor de UBIMAP (otra IP) y servidores públicos a la vez; gana la primera respuesta válida */
+async function ovRun(q, ms = 70000) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 70000);
+  const timer = setTimeout(() => ctrl.abort(), ms);
   const direct = async (url) => {
     const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctrl.signal });
     const text = await r.text();
@@ -44,11 +49,10 @@ async function rtOverpass(geom, onStep = () => {}) {
     return j.elements;
   };
   const viaServer = async () => { const r = await API.post('/overpass', { q }); if (!Array.isArray(r.elements)) throw new Error('error'); return r.elements; };
-  // Servidor de UBIMAP (otra IP) y servidores públicos a la vez: gana la primera respuesta válida
   try {
     return await Promise.any([viaServer(), ...['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'].map(direct)]);
   } catch (e) {
-    throw new Error('Los servidores de OpenStreetMap están saturados o no responden en este momento. Espera un minuto y pulsa "Vista previa" para reintentar.');
+    throw new Error('Los servidores de OpenStreetMap están saturados o no responden en este momento. Espera un minuto y vuelve a intentarlo.');
   } finally { clearTimeout(timer); ctrl.abort(); }
 }
 

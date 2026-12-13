@@ -76,6 +76,10 @@ function lgBuild() {
   if (S.roads) out.push(lgSec('Clasificación de vías', UBM.ROAD_CLASSES.map((r) => lgRow(lgLine(r.color), esc(r.name)))));
   // Calor
   if (S.heat) out.push(lgSec('Densidad de puntos', [`<div class="lg-heat"></div><div class="lg-heat-l"><span>Baja</span><span>Alta</span></div>`]));
+  if (typeof FF !== 'undefined' && FF.active && FF.data) out.push(lgSec('Afluencia estimada de personas', [
+    `<div class="lg-heat lg-foot"></div><div class="lg-heat-l"><span>Poca gente</span><span>Mucha gente</span></div>`,
+    `<p class="lg-note">Estimación con ${FF.n} lugares de OpenStreetMap que atraen gente: mercados, paraderos, colegios, comercios, parques… No es un conteo real.</p>`,
+  ]));
   return out.join('');
 }
 

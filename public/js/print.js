@@ -138,9 +138,29 @@ async function main() {
   const v = opts.view;
   let zoom = v.zoom;
   if (opts.mapW && opts.mapH) zoom += Math.log2(Math.min(aw / opts.mapW, ah / opts.mapH));
+  /* Nivel de detalle: el mapa se dibuja más grande (más calles, nombres y nitidez)
+     y luego se reduce al tamaño de la hoja, a ~300 ppp para impresión. */
+  const DETAIL = { normal: 1, alto: 1.6, max: 2.2 };
+  const dk = DETAIL[localStorage.getItem('ubm-print-detail')] ? localStorage.getItem('ubm-print-detail') : 'alto';
+  const sc = DETAIL[dk];
+  const sel = document.getElementById('pDetail');
+  if (sel) { sel.value = dk; sel.onchange = () => { localStorage.setItem('ubm-print-detail', sel.value); location.reload(); }; }
+  zoom += Math.log2(sc);
+  const cw = Math.round(aw * sc), ch = Math.round(ah * sc);
+  let pr = Math.max(2, (aw * 300 / 96) / cw); // ~300 ppp en la hoja
+  pr = Math.min(pr, 8000 / Math.max(cw, ch)); // límite de tamaño del lienzo
+  const holderEl = document.getElementById('printMap');
+  Object.assign(holderEl.style, { inset: 'auto', left: '0', top: '0', width: cw + 'px', height: ch + 'px', transform: `scale(${1 / sc})`, transformOrigin: '0 0' });
+  // Mosaicos raster (satélite, Esri, OSM): pedir un nivel más fino según la densidad de píxeles
+  let style = UBM.resolveStyle(opts.basemap);
+  if (style && typeof style === 'object') {
+    style = JSON.parse(JSON.stringify(style));
+    const T = Math.max(64, 256 / 2 ** Math.round(Math.log2(pr)));
+    for (const src of Object.values(style.sources || {})) if (src.type === 'raster') src.tileSize = T;
+  }
   const map = new maplibregl.Map({
-    container: 'printMap', style: UBM.resolveStyle(opts.basemap), center: v.center, zoom, bearing: v.bearing || 0, pitch: v.pitch || 0,
-    interactive: false, preserveDrawingBuffer: true, pixelRatio: Math.max(2.5, window.devicePixelRatio), fadeDuration: 0, attributionControl: false, maxPitch: 80,
+    container: 'printMap', style, center: v.center, zoom, bearing: v.bearing || 0, pitch: v.pitch || 0,
+    interactive: false, preserveDrawingBuffer: true, pixelRatio: pr, fadeDuration: 0, attributionControl: false, maxPitch: 80, maxCanvasSize: [16384, 16384],
   });
   UBM.bindImages(map);
   map.on('style.load', () => {
@@ -151,7 +171,7 @@ async function main() {
 
   // Escala y norte
   const lat = v.center[1];
-  const mpp = UBM.metersPerPixel(lat, zoom); // metros por píxel CSS
+  const mpp = UBM.metersPerPixel(lat, zoom) * sc; // metros por píxel CSS de la hoja
   const maxPx = 34 * 3.7795275591; // ~34 mm
   const nice = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000];
   const meters = nice.filter((n) => n / mpp <= maxPx).pop() || 10;
