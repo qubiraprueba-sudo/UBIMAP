@@ -329,6 +329,7 @@ async function calcAutoRoute() {
 function onDrawCreate(f) {
   const tool = S.tool, geom = f.geometry;
   if (S.editing) return;
+  if (tool === 'route_part') return prtAdd(geom);
   if (tool === 'measure_line' || tool === 'measure_area') {
     const isLine = tool === 'measure_line';
     const m = isLine ? fmtDist(turf.length(geom, { units: 'meters' })) : `${fmtArea(turf.area(geom))} · perímetro ${fmtDist(turf.length(turf.polygonToLine(geom), { units: 'meters' }))}`;
@@ -466,6 +467,7 @@ function createDialog(kind, geometry, props = {}, after, opts = {}) {
       if (snap?.links.length) { await rsApplyLinks(snap.links); rsToast(snap); }
       after && after();
       if (kind !== 'poi') select(f.id);
+      if (kind === 'route') prtOffer(f);
     } catch (e) { toast(e.message, 'error'); } finally { saving(false); }
   };
 }
@@ -528,6 +530,8 @@ function renderDetail() {
         ${f.kind !== 'route' ? '<button class="btn btn-sm btn-primary" id="dTrace" title="Delinea como rutas todas las calles dentro de la zona"><i data-lucide="spline"></i> Trazar pistas de la zona (rutas)</button>' : ''}
         ${f.kind !== 'route' && zoneRoutes(f).length ? `<button class="btn btn-sm btn-danger" id="dDelRoutes" title="Elimina todas las rutas de esta zona (las trazadas automáticamente y las dibujadas dentro de ella)"><i data-lucide="trash-2"></i> Eliminar rutas de la zona (${zoneRoutes(f).length})</button>` : ''}
         ${f.kind !== 'route' ? '<button class="btn btn-sm" id="dSector"><i data-lucide="grid-3x3"></i> Sectorizar zona (dividir en sectores)</button>' : ''}
+        ${f.kind === 'route' ? `<button class="btn btn-sm" id="dPart" title="Dibuja otro tramo de esta misma ruta, aunque esté separado (con huecos)"><i data-lucide="spline"></i> Agregar tramo separado${f.geometry.type === 'MultiLineString' ? ` (${f.geometry.coordinates.length} tramos)` : ''}</button>` : ''}
+        ${f.kind === 'route' && f.geometry.type === 'MultiLineString' ? '<button class="btn btn-sm" id="dPartRm" title="Quita uno de los tramos de la ruta"><i data-lucide="eraser"></i> Quitar un tramo</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm btn-primary" id="dSplit" title="Corta la ruta en un punto: quedan 2 tramos unidos, cada uno con su tipo de pista"><i data-lucide="scissors"></i> Dividir ruta en tramos</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm" id="dJoin" title="Pega los extremos y vértices a las rutas cercanas y crea nodos de unión en los cruces"><i data-lucide="git-merge"></i> Unir con rutas cercanas</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm" id="dCorr"><i data-lucide="move-horizontal"></i> Crear corredor de la ruta</button>' : ''}
@@ -603,6 +607,8 @@ function renderDetail() {
   if ($('#dSector')) $('#dSector').onclick = () => sectorizeDialog(f);
   if ($('#dTrace')) $('#dTrace').onclick = () => roadTraceDialog(f);
   if ($('#dSplit')) $('#dSplit').onclick = () => splStart(f);
+  if ($('#dPart')) $('#dPart').onclick = () => prtStart(f);
+  if ($('#dPartRm')) $('#dPartRm').onclick = () => prtRemoveStart(f);
   if ($('#dDelRoutes')) $('#dDelRoutes').onclick = () => deleteZoneRoutes(f);
   if ($('#dCorr')) $('#dCorr').onclick = () => corridorDialog(f);
   if ($('#dInside')) $('#dInside').onclick = () => {
