@@ -27,7 +27,7 @@ const lgSec = (title, rows) => rows.length ? `<section><h5>${title}</h5>${rows.j
 
 function lgVisible() {
   const hidden = new Set(S.hiddenKinds);
-  return S.features.filter((f) => f.visible !== false && !hidden.has(f.kind) && !hidden.has(`${f.kind}:${f.category}`));
+  return S.features.filter((f) => f.visible !== false && !hidden.has(f.kind) && !hidden.has(`${f.kind}:${f.category}`) && !(S.hideLinked && isLinked(f)));
 }
 function lgCats(list, kind) {
   const m = new Map();

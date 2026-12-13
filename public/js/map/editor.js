@@ -164,7 +164,8 @@ function lgPass(f) {
 function currentData() {
   const hidden = new Set(S.hiddenKinds);
   if (S.lgSel?.size) for (const f of S.features) if (!lgPass(f)) hidden.add(`${f.kind}:${f.category}`);
-  const list = S.editing ? S.features.filter((f) => f.id !== S.editing.id) : S.features;
+  let list = S.editing ? S.features.filter((f) => f.id !== S.editing.id) : S.features;
+  if (S.hideLinked) list = list.filter((f) => !isLinked(f));
   return UBM.toGeoJSON(list, { hidden });
 }
 function refreshMap() {
@@ -850,8 +851,9 @@ function renderList() {
   chips.innerHTML = Object.keys(UBM.KIND_LABEL).map((k) => {
     const n = S.features.filter((f) => f.kind === k).length;
     return `<button class="chip ${S.hiddenKinds.has(k) ? 'off' : ''}" data-k="${k}" title="${UBM.KIND_LABEL[k]}: ${S.hiddenKinds.has(k) ? 'mostrar' : 'ocultar'} en el mapa">${svgIcon(KIND_SVG[k], 12)}<b>${n}</b></button>`;
-  }).join('');
-  chips.querySelectorAll('.chip').forEach((c) => c.onclick = () => {
+  }).join('') + (S.features.some(isLinked) ? `<button class="chip chip-link ${S.hideLinked ? 'off' : ''}" id="chipLinked" title="Elementos de proyectos vinculados: ${S.hideLinked ? 'mostrar' : 'ocultar'} todos en el mapa">${svgIcon('Link2', 12)}<b>${S.features.filter(isLinked).length}</b></button>` : '');
+  if ($('#chipLinked')) $('#chipLinked').onclick = () => { S.hideLinked = !S.hideLinked; refreshMap(); renderList(); lgRender(true); toast(S.hideLinked ? 'Elementos vinculados ocultos en el mapa' : 'Elementos vinculados visibles', 'info', 1800); };
+  chips.querySelectorAll('.chip[data-k]').forEach((c) => c.onclick = () => {
     const k = c.dataset.k;
     S.hiddenKinds.has(k) ? S.hiddenKinds.delete(k) : S.hiddenKinds.add(k);
     refreshMap(); renderList();
@@ -897,7 +899,7 @@ function renderList() {
     total += items.length;
     const closed = S.collapsed.has(k);
     const sum = k === 'route' ? fmtDist(items.reduce((a, f) => a + (UBM.metrics(f).length || 0), 0)) : k === 'zone' ? fmtArea(items.reduce((a, f) => a + (UBM.metrics(f).area || 0), 0)) : '';
-    return `<div class="el-group ${closed ? 'closed' : ''}"><h5 data-g="${k}">${svgIcon('ChevronDown', 12)}<span>${UBM.KIND_LABEL[k]}</span>${sum ? `<span class="km">· ${sum}</span>` : ''}<span class="n">${items.length}</span></h5>${closed ? '' : items.map((f) => {
+    return `<div class="el-group ${closed ? 'closed' : ''}"><h5 data-g="${k}">${svgIcon('ChevronDown', 12)}<span>${UBM.KIND_LABEL[k]}</span>${sum ? `<span class="km">· ${sum}</span>` : ''}<span class="n">${items.length}</span><button class="g-eye ${S.hiddenKinds.has(k) ? 'off' : ''}" data-geye="${k}" title="${S.hiddenKinds.has(k) ? 'Mostrar' : 'Ocultar'} todos los ${UBM.KIND_LABEL[k].toLowerCase()} en el mapa">${svgIcon(S.hiddenKinds.has(k) ? 'EyeOff' : 'Eye', 14)}</button></h5>${closed ? '' : items.map((f) => {
       const cat = UBM.cat(k, f.category), mm = UBM.metrics(f);
       const metric = Array.isArray(f.properties?.paradas) ? `${f.properties.paradas.length - 1} par.` : mm.length ? fmtDist(mm.length) : mm.area ? fmtArea(mm.area) : '';
       const sub = [cat.name, k === 'poi' ? (f.properties?.estado || f.properties?.direccion) : f.properties?.tipo_via].filter(Boolean).join(' · ');
@@ -916,6 +918,12 @@ function renderList() {
   if ($('#lfRes')) $('#lfRes').textContent = `${total} resultado${total === 1 ? '' : 's'}`;
   list.innerHTML = html || '<div class="empty">Sin resultados para el filtro.</div>';
   icons(list);
+  list.querySelectorAll('[data-geye]').forEach((b) => b.onclick = (e) => {
+    e.stopPropagation();
+    const k = b.dataset.geye;
+    S.hiddenKinds.has(k) ? S.hiddenKinds.delete(k) : S.hiddenKinds.add(k);
+    refreshMap(); renderList(); lgRender(true);
+  });
   list.querySelectorAll('[data-g]').forEach((h) => h.onclick = () => {
     const k = h.dataset.g; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); renderList();
   });

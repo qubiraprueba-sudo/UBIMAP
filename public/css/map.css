@@ -770,3 +770,9 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; b
 .lnk-dir { width: 16px; height: 16px; color: var(--primary); flex: none; }
 .lnk-chks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .lnk-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+
+/* Ocultar todo un grupo / los vinculados */
+.el-group h5 .g-eye { margin-left: 6px; border: 0; background: none; padding: 2px 4px; border-radius: 6px; color: var(--text-3, #64748b); cursor: pointer; display: inline-flex; }
+.el-group h5 .g-eye:hover { background: var(--surface-3); color: var(--text); }
+.el-group h5 .g-eye.off { color: #dc2626; }
+.chip.chip-link { color: var(--primary-600, #1d4ed8); }
