@@ -5,6 +5,7 @@
    de vías y mapa de calor. Se actualiza sola al cambiar el mapa.
    ========================================================= */
 const LG = { open: localStorage.getItem('ubm-legend') !== '0', html: '', img: {} };
+S.lgSel = new Set(); // categorías filtradas desde la leyenda ("tipo:categoría")
 
 /* Imagen de las flechas/vértices que dibuja core.js (makeImage) como dataURL */
 function lgImg(id) {
@@ -15,7 +16,10 @@ function lgImg(id) {
   c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0);
   return (LG.img[id] = c.toDataURL());
 }
-const lgRow = (sym, label, title = '') => `<div class="lg-row"${title ? ` title="${esc(title)}"` : ''}><span class="lg-sym">${sym}</span><span class="lg-tx">${label}</span></div>`;
+const lgRow = (sym, label, title = '', key = '') => {
+  const on = key && S.lgSel.has(key), dim = key && S.lgSel.size && !on && [...S.lgSel].some((k) => k.startsWith(key.split(':')[0] + ':'));
+  return `<div class="lg-row${key ? ' lg-pick' : ''}${on ? ' on' : ''}${dim ? ' dim' : ''}"${key ? ` data-lk="${esc(key)}"` : ''} title="${esc(title || (key ? (on ? 'Clic para quitar del filtro' : 'Clic para mostrar solo esto (puedes elegir varios)') : ''))}"><span class="lg-sym">${sym}</span><span class="lg-tx">${label}</span>${on ? svgIcon('Check', 13) : ''}</div>`;
+};
 const lgLine = (color, dash) => `<i class="lg-line${dash ? ' dash' : ''}" style="--c:${color}"></i>`;
 const lgArea = (color, dashed) => `<i class="lg-area${dashed ? ' dashed' : ''}" style="--c:${color}"></i>`;
 const lgIcon = (src, w = 22) => `<img src="${src}" alt="" style="width:${w}px">`;
@@ -36,7 +40,7 @@ function lgBuild() {
   // Rutas
   const routes = lgCats(vis, 'route');
   if (routes.length) {
-    const rows = routes.map(({ cat, n }) => lgRow(lgLine(cat.color, cat.dash), `${esc(cat.name)} <b>${n}</b>`));
+    const rows = routes.map(({ cat, n }) => lgRow(lgLine(cat.color, cat.dash), `${esc(cat.name)} <b>${n}</b>`, '', `route:${cat.id}`));
     if (z >= 13) {
       rows.push(lgRow(lgIcon(lgImg('arrow2|w'), 26), 'Doble sentido (ida y vuelta)', 'Flecha verde sobre la ruta'));
       rows.push(lgRow(`<span class="lg-dark">${lgIcon(lgImg('arrow|w'), 14)}</span>`, 'Un solo sentido', 'Flecha blanca: sentido de circulación de la ruta'));
@@ -46,11 +50,11 @@ function lgBuild() {
     out.push(lgSec('Rutas', rows));
   }
   // Zonas y radios
-  const zones = lgCats(vis, 'zone').map(({ cat, n }) => lgRow(lgArea(cat.color), `${esc(cat.name)} <b>${n}</b>`));
-  const radios = lgCats(vis, 'radius').map(({ cat, n }) => lgRow(lgArea(cat.color, true), `${esc(cat.name)} <b>${n}</b>`));
+  const zones = lgCats(vis, 'zone').map(({ cat, n }) => lgRow(lgArea(cat.color), `${esc(cat.name)} <b>${n}</b>`, '', `zone:${cat.id}`));
+  const radios = lgCats(vis, 'radius').map(({ cat, n }) => lgRow(lgArea(cat.color, true), `${esc(cat.name)} <b>${n}</b>`, '', `radius:${cat.id}`));
   out.push(lgSec('Zonas', zones.concat(radios)));
   // Puntos y notas
-  const pois = lgCats(vis, 'poi').map(({ cat, n }) => lgRow(`<span class="lg-pin" style="background:${cat.color}">${svgIcon(cat.icon || KIND_SVG.poi, 11)}</span>`, `${esc(cat.name)} <b>${n}</b>`));
+  const pois = lgCats(vis, 'poi').map(({ cat, n }) => lgRow(`<span class="lg-pin" style="background:${cat.color}">${svgIcon(cat.icon || KIND_SVG.poi, 11)}</span>`, `${esc(cat.name)} <b>${n}</b>`, '', `poi:${cat.id}`));
   const notes = vis.filter((f) => f.kind === 'note').length;
   if (notes) pois.push(lgRow(`<span class="lg-pin sq" style="background:#f59e0b">${svgIcon('StickyNote', 11)}</span>`, `Nota de campo <b>${notes}</b>`));
   out.push(lgSec('Puntos', pois));
@@ -86,12 +90,22 @@ function lgRender(force) {
   box.innerHTML = lgHead() + `<div class="lg-body">${body || '<p class="lg-note">Aún no hay elementos visibles en el mapa.</p>'}</div>`;
   lgBind(box);
 }
+function lgApply() { refreshMap(); renderList(); lgRender(true); }
 /* El botón de la cabecera abre y cierra la leyenda (en ambos estados) */
 function lgBind(box) {
   icons(box);
+  box.querySelectorAll('[data-lk]').forEach((r) => r.onclick = (e) => {
+    e.stopPropagation();
+    const k = r.dataset.lk;
+    S.lgSel.has(k) ? S.lgSel.delete(k) : S.lgSel.add(k);
+    lgApply();
+  });
+  const clr = box.querySelector('.lg-clear');
+  if (clr) clr.onclick = (e) => { e.stopPropagation(); S.lgSel.clear(); lgApply(); };
   box.querySelector('.lg-head').onclick = (e) => { e.stopPropagation(); LG.open = !LG.open; localStorage.setItem('ubm-legend', LG.open ? '1' : '0'); lgRender(true); };
 }
-const lgHead = () => `<button class="lg-head" title="${LG.open ? 'Ocultar' : 'Mostrar'} la leyenda"><i data-lucide="list"></i><span>Leyenda</span><i data-lucide="${LG.open ? 'chevron-down' : 'chevron-up'}" class="lg-chev"></i></button>`;
+const lgHead = () => `<button class="lg-head" title="${LG.open ? 'Ocultar' : 'Mostrar'} la leyenda"><i data-lucide="list"></i><span>Leyenda</span>${S.lgSel.size ? `<em class="lg-cnt" title="Categorías filtradas">${S.lgSel.size}</em>` : ''}<i data-lucide="${LG.open ? 'chevron-down' : 'chevron-up'}" class="lg-chev"></i></button>`
+  + (LG.open && S.lgSel.size ? `<div class="lg-filter"><i data-lucide="filter"></i><span>Mostrando solo lo marcado</span><button class="lg-clear">Mostrar todo</button></div>` : '');
 
 function lgInit() {
   if (!S.map) return setTimeout(lgInit, 300);

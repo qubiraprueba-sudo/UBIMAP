@@ -142,8 +142,16 @@ function onStyleLoad() {
   S.styleReady = true;
 }
 
+/* Filtro desde la leyenda: S.lgSel = Set de "tipo:categoría". En cada tipo con algo
+   seleccionado se ocultan sus demás categorías; los otros tipos no se tocan. */
+function lgPass(f) {
+  if (!S.lgSel?.size) return true;
+  const kinds = new Set([...S.lgSel].map((k) => k.split(':')[0]));
+  return !kinds.has(f.kind) || S.lgSel.has(`${f.kind}:${f.category}`);
+}
 function currentData() {
   const hidden = new Set(S.hiddenKinds);
+  if (S.lgSel?.size) for (const f of S.features) if (!lgPass(f)) hidden.add(`${f.kind}:${f.category}`);
   const list = S.editing ? S.features.filter((f) => f.id !== S.editing.id) : S.features;
   return UBM.toGeoJSON(list, { hidden });
 }
@@ -834,6 +842,7 @@ function renderList() {
   const zone = F.zone ? S.features.find((z) => z.id === Number(F.zone)) : null;
   if (F.zone && !zone) F.zone = '';
   const match = (f) => {
+    if (!lgPass(f)) return false;
     if (LF && !(f.kind === 'poi' && LF.ids.has(f.id))) return false;
     if (F.kinds.length && !F.kinds.includes(f.kind)) return false;
     if (F.cat && `${f.kind}:${f.category}` !== F.cat) return false;
@@ -872,10 +881,10 @@ function renderList() {
       </div>`;
     }).join('')}</div>`;
   }).join('');
-  const filtering = LF || lfActive() || q;
+  const filtering = LF || lfActive() || q || S.lgSel?.size;
   bar.classList.toggle('on', !!filtering);
-  bar.innerHTML = filtering ? `${svgIcon('Filter', 12)}<span>${LF ? esc(LF.label) + ' · ' : ''}${total} de ${S.features.length} elementos</span><button id="lfClear">Quitar filtros</button>` : '';
-  if (filtering) $('#lfClear').onclick = () => { S.listFilter = null; S.lf = LF_DEF(); $('#elFilter').value = ''; renderList(); };
+  bar.innerHTML = filtering ? `${svgIcon('Filter', 12)}<span>${S.lgSel?.size ? 'Leyenda · ' : ''}${LF ? esc(LF.label) + ' · ' : ''}${total} de ${S.features.length} elementos</span><button id="lfClear">Quitar filtros</button>` : '';
+  if (filtering) $('#lfClear').onclick = () => { S.listFilter = null; S.lf = LF_DEF(); $('#elFilter').value = ''; if (S.lgSel?.size) { S.lgSel.clear(); refreshMap(); lgRender(true); } renderList(); };
   if ($('#lfRes')) $('#lfRes').textContent = `${total} resultado${total === 1 ? '' : 's'}`;
   list.innerHTML = html || '<div class="empty">Sin resultados para el filtro.</div>';
   icons(list);

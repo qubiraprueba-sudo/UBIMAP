@@ -712,3 +712,13 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; b
 .rt-it > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
 .rt-it i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .rt-it .subtle { flex: none; }
+.lg-pick { cursor: pointer; border-radius: 6px; margin: 0 -6px; padding: 2px 6px; transition: background .12s, opacity .12s; }
+.lg-pick:hover { background: var(--surface-3); }
+.lg-pick.on { background: var(--primary-50); box-shadow: inset 0 0 0 1px #c7d6ff; }
+.lg-pick.on > svg { margin-left: auto; color: var(--primary); flex: none; }
+.lg-pick.dim { opacity: .45; }
+.lg-cnt { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--primary); color: #fff; font: 700 10px/16px var(--font); font-style: normal; text-align: center; letter-spacing: 0; }
+.lg-filter { display: flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--primary-50); border-bottom: 1px solid #c7d6ff; font-size: 11px; color: var(--primary-600); flex: none; }
+.lg-filter svg { width: 12px; height: 12px; }
+.lg-filter span { flex: 1; }
+.lg-clear { border: 0; background: none; color: var(--primary-600); font: 700 11px var(--font); cursor: pointer; padding: 0; }
