@@ -79,13 +79,17 @@ function lgRender(force) {
   const box = $('#mapLegend');
   if (!box || !S.map) return;
   box.classList.toggle('open', LG.open);
-  if (!LG.open) { if (force) box.innerHTML = lgHead(); LG.html = ''; return; }
+  if (!LG.open) { if (force || !box.querySelector('.lg-head')) { box.innerHTML = lgHead(); lgBind(box); } LG.html = ''; return; }
   const body = lgBuild();
   if (!force && body === LG.html) return;
   LG.html = body;
   box.innerHTML = lgHead() + `<div class="lg-body">${body || '<p class="lg-note">Aún no hay elementos visibles en el mapa.</p>'}</div>`;
+  lgBind(box);
+}
+/* El botón de la cabecera abre y cierra la leyenda (en ambos estados) */
+function lgBind(box) {
   icons(box);
-  box.querySelector('.lg-head').onclick = () => { LG.open = !LG.open; localStorage.setItem('ubm-legend', LG.open ? '1' : '0'); lgRender(true); };
+  box.querySelector('.lg-head').onclick = (e) => { e.stopPropagation(); LG.open = !LG.open; localStorage.setItem('ubm-legend', LG.open ? '1' : '0'); lgRender(true); };
 }
 const lgHead = () => `<button class="lg-head" title="${LG.open ? 'Ocultar' : 'Mostrar'} la leyenda"><i data-lucide="list"></i><span>Leyenda</span><i data-lucide="${LG.open ? 'chevron-down' : 'chevron-up'}" class="lg-chev"></i></button>`;
 
