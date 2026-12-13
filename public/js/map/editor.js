@@ -251,8 +251,9 @@ function renderHint(html) {
   if (S.tool === 'route_auto') return renderAutoHint();
   if (S.tool === 'delivery') return DLV.hint();
   const [ic, txt] = TOOL_HINT[S.tool] || ['info', ''];
-  h.innerHTML = `<i data-lucide="${ic}"></i><span>${txt}</span><kbd>Esc</kbd><button class="btn btn-sm" id="hintCancel">Cancelar</button>`;
+  h.innerHTML = `<i data-lucide="${ic}"></i><span>${txt}</span><kbd>Esc</kbd>${S.tool === 'route' ? '<button class="btn btn-sm btn-primary" id="hintTrace" title="Delinea como rutas todas las calles dentro de una zona"><i data-lucide="wand-sparkles"></i> Trazar pistas de una zona</button>' : ''}<button class="btn btn-sm" id="hintCancel">Cancelar</button>`;
   h.classList.remove('hidden'); icons(h);
+  if ($('#hintTrace')) $('#hintTrace').onclick = () => { setTool('select'); roadTraceDialog(); };
   $('#hintCancel').onclick = () => setTool('select');
 }
 
@@ -510,6 +511,7 @@ function renderDetail() {
       ${f.kind === 'route' ? routeSheetHTML(f) : ''}
       ${f.kind === 'poi' ? nearbyHTML(f) : ''}
       ${['zone', 'radius', 'route'].includes(f.kind) ? `<div class="btn-col" style="margin-top:14px">
+        ${f.kind !== 'route' ? '<button class="btn btn-sm btn-primary" id="dTrace" title="Delinea como rutas todas las calles dentro de la zona"><i data-lucide="spline"></i> Trazar pistas de la zona (rutas)</button>' : ''}
         ${f.kind !== 'route' ? '<button class="btn btn-sm" id="dSector"><i data-lucide="grid-3x3"></i> Sectorizar zona (dividir en sectores)</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm" id="dJoin" title="Pega los extremos y vértices a las rutas cercanas y crea nodos de unión en los cruces"><i data-lucide="git-merge"></i> Unir con rutas cercanas</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm" id="dCorr"><i data-lucide="move-horizontal"></i> Crear corredor de la ruta</button>' : ''}
@@ -583,6 +585,7 @@ function renderDetail() {
   if (f.kind === 'route') bindRouteSheet(f);
   if (f.kind === 'poi') bindNearby();
   if ($('#dSector')) $('#dSector').onclick = () => sectorizeDialog(f);
+  if ($('#dTrace')) $('#dTrace').onclick = () => roadTraceDialog(f);
   if ($('#dCorr')) $('#dCorr').onclick = () => corridorDialog(f);
   if ($('#dInside')) $('#dInside').onclick = () => {
     const ids = new Set(S.features.filter((x) => x.kind === 'poi' && turf.booleanPointInPolygon(x.geometry.coordinates, f.geometry)).map((x) => x.id));
@@ -729,12 +732,54 @@ async function importStudyPois(items) {
 }
 
 /* ---------------- Panel: elementos ---------------- */
+/* Filtro avanzado de la lista */
+const LF_DEF = () => ({ kinds: [], cat: '', estado: '', vis: 'all', zone: '', sort: 'def' });
+S.lf = LF_DEF(); S.lfOpen = false; S.collapsed = new Set();
+function lfActive() { const f = S.lf; return f.kinds.length + !!f.cat + !!f.estado + (f.vis !== 'all') + !!f.zone + (f.sort !== 'def'); }
+function lfInZone(f, zg) {
+  try {
+    const g = f.geometry;
+    if (g.type === 'Point') return turf.booleanPointInPolygon(g.coordinates, zg);
+    return turf.booleanIntersects(turf.feature(g), turf.feature(zg));
+  } catch (e) { return false; }
+}
+function renderAdv() {
+  const box = $('#elAdv'), F = S.lf;
+  $('#elFBtn').classList.toggle('on', S.lfOpen || lfActive() > 0);
+  const n = lfActive(), badge = $('#elFCount');
+  badge.hidden = !n; badge.textContent = n;
+  box.classList.toggle('hidden', !S.lfOpen);
+  if (!S.lfOpen) return;
+  const cats = [...new Set(S.features.map((f) => `${f.kind}:${f.category}`))]
+    .map((k) => { const [kind, id] = k.split(':'); return { k, kind, label: UBM.cat(kind, id).name }; })
+    .sort((a, b) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label));
+  const estados = [...new Set(S.features.map((f) => f.properties?.estado).filter(Boolean))].sort();
+  const zones = S.features.filter((f) => (f.kind === 'zone' || f.kind === 'radius') && /Polygon/.test(f.geometry?.type));
+  const opt = (v, l, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
+  box.innerHTML = `
+    <div class="full"><label>Tipo</label><div class="seg" id="lfKinds">${Object.keys(UBM.KIND_LABEL).map((k) => `<button data-k="${k}" class="${F.kinds.includes(k) ? 'on' : ''}">${svgIcon(KIND_SVG[k], 12)} ${UBM.KIND_LABEL[k]}</button>`).join('')}</div></div>
+    <div class="full"><label>Categoría</label><select class="input" id="lfCat">${opt('', 'Todas las categorías', F.cat)}${Object.keys(UBM.KIND_LABEL).map((kind) => { const l = cats.filter((c) => c.kind === kind); return l.length ? `<optgroup label="${UBM.KIND_LABEL[kind]}">${l.map((c) => opt(c.k, c.label, F.cat)).join('')}</optgroup>` : ''; }).join('')}</select></div>
+    <div class="full"><label>Dentro de la zona</label><select class="input" id="lfZone">${opt('', 'Cualquier lugar', F.zone)}${zones.map((z) => opt(String(z.id), z.name, F.zone)).join('')}</select></div>
+    <div><label>Estado</label><select class="input" id="lfEst">${opt('', 'Todos', F.estado)}${estados.map((e) => opt(e, e, F.estado)).join('')}</select></div>
+    <div><label>Visibilidad</label><select class="input" id="lfVis">${opt('all', 'Todos', F.vis)}${opt('on', 'Visibles', F.vis)}${opt('off', 'Ocultos', F.vis)}</select></div>
+    <div class="full"><label>Ordenar por</label><select class="input" id="lfSort">${opt('def', 'Orden de creación', F.sort)}${opt('new', 'Más recientes primero', F.sort)}${opt('az', 'Nombre (A → Z)', F.sort)}${opt('za', 'Nombre (Z → A)', F.sort)}${opt('big', 'Longitud / área (mayor primero)', F.sort)}${opt('cat', 'Categoría', F.sort)}</select></div>
+    <div class="adv-foot"><span id="lfRes"></span><button class="btn btn-ghost btn-sm" id="lfReset"><i data-lucide="rotate-ccw"></i> Limpiar</button></div>`;
+  icons(box);
+  box.querySelectorAll('#lfKinds button').forEach((b) => b.onclick = () => {
+    const k = b.dataset.k; F.kinds = F.kinds.includes(k) ? F.kinds.filter((x) => x !== k) : [...F.kinds, k]; renderList();
+  });
+  const bind = (id, key) => { box.querySelector(id).onchange = (e) => { F[key] = e.target.value; renderList(); }; };
+  bind('#lfCat', 'cat'); bind('#lfZone', 'zone'); bind('#lfEst', 'estado'); bind('#lfVis', 'vis'); bind('#lfSort', 'sort');
+  box.querySelector('#lfReset').onclick = () => { S.lf = LF_DEF(); renderList(); };
+}
 function renderList() {
   const q = ($('#elFilter').value || '').trim().toLowerCase();
+  const F = S.lf;
+  renderAdv();
   const chips = $('#kindChips');
   chips.innerHTML = Object.keys(UBM.KIND_LABEL).map((k) => {
     const n = S.features.filter((f) => f.kind === k).length;
-    return `<button class="chip ${S.hiddenKinds.has(k) ? 'off' : ''}" data-k="${k}" title="Mostrar/ocultar en el mapa">${svgIcon(KIND_SVG[k], 13)} ${UBM.KIND_LABEL[k]} <b>${n}</b></button>`;
+    return `<button class="chip ${S.hiddenKinds.has(k) ? 'off' : ''}" data-k="${k}" title="${UBM.KIND_LABEL[k]}: ${S.hiddenKinds.has(k) ? 'mostrar' : 'ocultar'} en el mapa">${svgIcon(KIND_SVG[k], 12)}<b>${n}</b></button>`;
   }).join('');
   chips.querySelectorAll('.chip').forEach((c) => c.onclick = () => {
     const k = c.dataset.k;
@@ -743,30 +788,66 @@ function renderList() {
   });
   const list = $('#elList');
   const LF = S.listFilter;
+  const bar = $('#elBar');
   if (!S.features.length) {
+    bar.classList.remove('on');
     list.innerHTML = `<div class="empty"><i data-lucide="map-pinned"></i><h4>Proyecto listo para mapear</h4><p class="subtle" style="font-size:13px">Usa las herramientas de la izquierda para marcar negocios, viviendas, rutas y zonas.</p>
       <div class="btn-col" style="width:100%;max-width:228px;margin:12px auto 0"><button class="btn btn-sm btn-primary" style="justify-content:center" data-t="poi"><i data-lucide="map-pin-plus"></i> Marcar un punto</button><button class="btn btn-sm" style="justify-content:center" data-t="zone"><i data-lucide="pentagon"></i> Dibujar una zona</button><button class="btn btn-sm" style="justify-content:center" data-t="analyze"><i data-lucide="scan-search"></i> Estudiar el área</button></div></div>`;
     icons(list);
     list.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => setTool(b.dataset.t));
     return;
   }
+  const zone = F.zone ? S.features.find((z) => z.id === Number(F.zone)) : null;
+  if (F.zone && !zone) F.zone = '';
+  const match = (f) => {
+    if (LF && !(f.kind === 'poi' && LF.ids.has(f.id))) return false;
+    if (F.kinds.length && !F.kinds.includes(f.kind)) return false;
+    if (F.cat && `${f.kind}:${f.category}` !== F.cat) return false;
+    if (F.estado && f.properties?.estado !== F.estado) return false;
+    if (F.vis === 'on' && !f.visible) return false;
+    if (F.vis === 'off' && f.visible) return false;
+    if (zone && (f.id === zone.id || !lfInZone(f, zone.geometry))) return false;
+    if (q && !`${f.name} ${UBM.cat(f.kind, f.category).name} ${f.description || ''} ${Object.values(f.properties || {}).filter((v) => typeof v !== 'object').join(' ')}`.toLowerCase().includes(q)) return false;
+    return true;
+  };
+  const size = (f) => { const mm = UBM.metrics(f); return mm.length || mm.area || 0; };
+  const sorters = {
+    new: (a, b) => b.id - a.id,
+    az: (a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }),
+    za: (a, b) => b.name.localeCompare(a.name, 'es', { numeric: true }),
+    big: (a, b) => size(b) - size(a),
+    cat: (a, b) => UBM.cat(a.kind, a.category).name.localeCompare(UBM.cat(b.kind, b.category).name) || a.name.localeCompare(b.name, 'es', { numeric: true }),
+  };
+  let total = 0;
   const html = Object.keys(UBM.KIND_LABEL).map((k) => {
-    const items = S.features.filter((f) => f.kind === k && (!LF || (k === 'poi' && LF.ids.has(f.id))) && (!q || `${f.name} ${UBM.cat(k, f.category).name} ${f.description || ''} ${Object.values(f.properties || {}).filter((v) => typeof v !== 'object').join(' ')}`.toLowerCase().includes(q)));
+    const items = S.features.filter((f) => f.kind === k && match(f));
+    if (sorters[F.sort]) items.sort(sorters[F.sort]);
     if (!items.length) return '';
-    return `<div class="el-group"><h5><span>${UBM.KIND_LABEL[k]}</span><span>${items.length}</span></h5>${items.map((f) => {
+    total += items.length;
+    const closed = S.collapsed.has(k);
+    const sum = k === 'route' ? fmtDist(items.reduce((a, f) => a + (UBM.metrics(f).length || 0), 0)) : k === 'zone' ? fmtArea(items.reduce((a, f) => a + (UBM.metrics(f).area || 0), 0)) : '';
+    return `<div class="el-group ${closed ? 'closed' : ''}"><h5 data-g="${k}">${svgIcon('ChevronDown', 12)}<span>${UBM.KIND_LABEL[k]}</span>${sum ? `<span class="km">· ${sum}</span>` : ''}<span class="n">${items.length}</span></h5>${closed ? '' : items.map((f) => {
       const cat = UBM.cat(k, f.category), mm = UBM.metrics(f);
-      const metric = Array.isArray(f.properties?.paradas) ? `${f.properties.paradas.length - 1} paradas · ${fmtDist(mm.length || 0)}` : mm.length ? fmtDist(mm.length) : mm.area ? fmtArea(mm.area) : (f.properties?.estado || f.properties?.direccion || '');
+      const metric = Array.isArray(f.properties?.paradas) ? `${f.properties.paradas.length - 1} par.` : mm.length ? fmtDist(mm.length) : mm.area ? fmtArea(mm.area) : '';
+      const sub = [cat.name, k === 'poi' ? (f.properties?.estado || f.properties?.direccion) : f.properties?.tipo_via].filter(Boolean).join(' · ');
       return `<div class="el ${f.id === S.sel ? 'sel' : ''} ${f.visible ? '' : 'hidden-el'}" data-id="${f.id}">
-        <span class="sw" style="background:${f.color}">${svgIcon(cat.icon || KIND_SVG[k], 15)}</span>
-        <div class="tx"><b>${esc(f.name)}</b><span>${esc(cat.name)}${metric ? ' · ' + esc(metric) : ''}</span></div>
-        <button class="btn btn-ghost btn-sm btn-icon eye ${f.visible ? '' : 'off'}" data-eye="${f.id}" title="${f.visible ? 'Ocultar' : 'Mostrar'}">${svgIcon(f.visible ? 'Eye' : 'EyeOff', 15)}</button>
+        <span class="sw" style="background:${f.color}">${svgIcon(cat.icon || KIND_SVG[k], 13)}</span>
+        <div class="tx"><b>${esc(f.name)}</b><span>${esc(sub)}</span></div>
+        ${metric ? `<span class="mt">${esc(metric)}</span>` : ''}
+        <button class="btn btn-ghost btn-sm btn-icon eye ${f.visible ? '' : 'off'}" data-eye="${f.id}" title="${f.visible ? 'Ocultar' : 'Mostrar'}">${svgIcon(f.visible ? 'Eye' : 'EyeOff', 14)}</button>
       </div>`;
     }).join('')}</div>`;
   }).join('');
-  list.innerHTML = (LF ? `<div class="note-box" style="margin:10px 14px;background:var(--primary-50);border-color:#c7d6ff;color:var(--primary-600);align-items:center"><i data-lucide="filter"></i><span style="flex:1">${esc(LF.label)} · ${LF.ids.size}</span><button class="btn btn-ghost btn-sm" id="lfClear">Quitar filtro</button></div>` : '')
-    + (html || '<div class="empty">Sin resultados para el filtro.</div>');
+  const filtering = LF || lfActive() || q;
+  bar.classList.toggle('on', !!filtering);
+  bar.innerHTML = filtering ? `${svgIcon('Filter', 12)}<span>${LF ? esc(LF.label) + ' · ' : ''}${total} de ${S.features.length} elementos</span><button id="lfClear">Quitar filtros</button>` : '';
+  if (filtering) $('#lfClear').onclick = () => { S.listFilter = null; S.lf = LF_DEF(); $('#elFilter').value = ''; renderList(); };
+  if ($('#lfRes')) $('#lfRes').textContent = `${total} resultado${total === 1 ? '' : 's'}`;
+  list.innerHTML = html || '<div class="empty">Sin resultados para el filtro.</div>';
   icons(list);
-  if (LF) $('#lfClear').onclick = () => { S.listFilter = null; renderList(); };
+  list.querySelectorAll('[data-g]').forEach((h) => h.onclick = () => {
+    const k = h.dataset.g; S.collapsed.has(k) ? S.collapsed.delete(k) : S.collapsed.add(k); renderList();
+  });
   list.querySelectorAll('.el').forEach((el) => el.onclick = (e) => {
     if (e.target.closest('[data-eye]')) return;
     const f = S.features.find((x) => x.id === Number(el.dataset.id));
@@ -1033,6 +1114,7 @@ function bindUI() {
   $('#btnRoads').onclick = () => { toggleRoads(); renderAnalysis(); };
   $('#btnPrint').onclick = printDialog;
   $('#elFilter').oninput = renderList;
+  $('#elFBtn').onclick = () => { S.lfOpen = !S.lfOpen; renderList(); };
   S.map.on('click', radiusClick);
   S.map.on('mousemove', radiusMove);
   S.map.on('click', (e) => {

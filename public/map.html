@@ -76,9 +76,12 @@
       </div>
       <div class="tab-body" id="tabElements">
         <div class="el-head">
-          <div class="input-icon"><i data-lucide="search"></i><input class="input sm" id="elFilter" placeholder="Filtrar elementos…"></div>
+          <div class="input-icon" style="flex:1"><i data-lucide="search"></i><input class="input sm" id="elFilter" placeholder="Buscar nombre, categoría, dirección…"></div>
+          <button class="btn btn-sm btn-icon el-fbtn" id="elFBtn" title="Filtro avanzado"><i data-lucide="sliders-horizontal"></i><em id="elFCount" hidden></em></button>
         </div>
+        <div class="el-adv hidden" id="elAdv"></div>
         <div class="chips" id="kindChips"></div>
+        <div class="el-bar" id="elBar"></div>
         <div id="elList" class="el-list"></div>
       </div>
       <div class="tab-body hidden" id="tabAnalysis"></div>
@@ -103,5 +106,6 @@
   <script src="/js/map/env.js"></script>
   <script src="/js/map/traffic.js"></script>
   <script src="/js/map/routesnap.js"></script>
+  <script src="/js/map/roadtrace.js"></script>
 </body>
 </html>
