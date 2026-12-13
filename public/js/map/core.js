@@ -36,6 +36,7 @@ UBM.CATS = {
     { id: 'alcance', name: 'Alcance por tiempo', color: '#0d9488' },
     { id: 'sector', name: 'Sector de trabajo', color: '#4f46e5' },
     { id: 'reparto', name: 'Zona de reparto', color: '#0891b2' },
+    { id: 'envio', name: 'Zona de envío (tarifa)', color: '#059669' },
     { id: 'otra', name: 'Otra zona', color: '#db2777' },
   ],
   route: [
@@ -56,6 +57,7 @@ UBM.CATS = {
     { id: 'influencia', name: 'Área de influencia', color: '#1f5eff' },
     { id: 'cobertura', name: 'Cobertura de servicio', color: '#0d9488' },
     { id: 'riesgo', name: 'Radio de riesgo', color: '#dc2626' },
+    { id: 'envio', name: 'Radio de envío (tarifa)', color: '#059669' },
   ],
   note: [
     { id: 'nota', name: 'Nota de campo', color: '#f59e0b' },
@@ -230,6 +232,9 @@ UBM.metrics = (f) => {
   return {};
 };
 
+/* Costo de envío de una zona o radio (null si no tiene tarifa) */
+UBM.shipCost = (f) => { const v = f?.properties?.costo_envio; return v === undefined || v === null || v === '' || isNaN(Number(v)) ? null : Number(v); };
+UBM.money = (v) => (Number(v) === 0 ? 'Envío gratis' : `S/ ${Number(v).toFixed(2)}`);
 UBM.toGeoJSON = (features, { hidden = new Set() } = {}) => {
   const shapes = [], labels = [], stops = [];
   for (const f of features) {
@@ -250,7 +255,8 @@ UBM.toGeoJSON = (features, { hidden = new Set() } = {}) => {
     if (f.kind === 'zone' || f.kind === 'radius') {
       try {
         const pt = turf.pointOnFeature(f.geometry);
-        labels.push({ type: 'Feature', properties: { id: f.id, name: f.name, color }, geometry: pt.geometry });
+        const cost = UBM.shipCost(f);
+        labels.push({ type: 'Feature', properties: { id: f.id, name: cost == null ? f.name : `${f.name}\n${UBM.money(cost)}`, color }, geometry: pt.geometry });
       } catch (e) { /* ignorar */ }
     }
   }

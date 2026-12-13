@@ -76,6 +76,9 @@ function lgBuild() {
   if (S.roads) out.push(lgSec('Clasificación de vías', UBM.ROAD_CLASSES.map((r) => lgRow(lgLine(r.color), esc(r.name)))));
   // Calor
   if (S.heat) out.push(lgSec('Densidad de puntos', [`<div class="lg-heat"></div><div class="lg-heat-l"><span>Baja</span><span>Alta</span></div>`]));
+  const ship = lgVisible().filter((f) => (f.kind === 'zone' || f.kind === 'radius') && UBM.shipCost(f) != null).sort((a, b) => UBM.shipCost(a) - UBM.shipCost(b));
+  if (ship.length) out.push(lgSec('Costos de envío', ship.slice(0, 14).map((f) => lgRow(lgArea(f.color), `${esc(f.name)} <b>${UBM.money(UBM.shipCost(f))}</b>`, f.properties?.tiempo_entrega ? `Entrega: ${f.properties.tiempo_entrega}` : ''))
+    .concat(ship.length > 14 ? [`<p class="lg-note">… y ${ship.length - 14} zonas más</p>`] : [])));
   if (typeof FF !== 'undefined' && FF.active && FF.data) out.push(lgSec('Afluencia estimada de personas', [
     `<div class="lg-heat lg-foot"></div><div class="lg-heat-l"><span>Poca gente</span><span>Mucha gente</span></div>`,
     `<p class="lg-note">Estimación con ${FF.n} lugares de OpenStreetMap que atraen gente: mercados, paraderos, colegios, comercios, parques… No es un conteo real.</p>`,

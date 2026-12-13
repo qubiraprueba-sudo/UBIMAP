@@ -14,6 +14,7 @@ const PURPOSES = [
   { id: 'seguridad', icon: 'shield-alert', name: 'Seguridad', desc: 'Zonas rojas, amarillas y verdes' },
   { id: 'rutas', icon: 'route', name: 'Rutas y logística', desc: 'Recorridos, reparto y accesos' },
   { id: 'inmobiliario', icon: 'building-2', name: 'Inmobiliario', desc: 'Viviendas, lotes y edificaciones' },
+  { id: 'envios', icon: 'truck', name: 'Costos de envío', desc: 'Tarifas de delivery por zona desde la tienda' },
   { id: 'otro', icon: 'layers', name: 'Otro', desc: 'Proyecto de mapeo general' },
 ];
 

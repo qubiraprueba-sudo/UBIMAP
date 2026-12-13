@@ -18,6 +18,14 @@ const svgIcon = (Name, size = 16) => {
 const KIND_SVG = { poi: 'MapPin', route: 'Route', zone: 'Hexagon', radius: 'CircleDot', note: 'StickyNote' };
 const PALETTE = ['#dc2626', '#ea580c', '#eab308', '#16a34a', '#0d9488', '#0ea5e9', '#1f5eff', '#7c3aed', '#db2777', '#64748b', '#0f172a'];
 
+/* Campos de tarifa de envío (zonas y radios): se muestran en proyectos de "Costos de envío"
+   o cuando la zona ya tiene una tarifa */
+const SHIP_FIELDS = [
+  { k: 'costo_envio', l: 'Costo de envío (S/)', type: 'number', ship: true },
+  { k: 'tiempo_entrega', l: 'Tiempo de entrega', ship: true },
+  { k: 'pedido_minimo', l: 'Pedido mínimo (S/)', type: 'number', ship: true },
+];
+const shipOn = (props = {}, cat) => S.project?.purpose === 'envios' || cat === 'envio' || props.costo_envio != null;
 const FIELDS = {
   poi: [
     { k: 'direccion', l: 'Dirección' },
@@ -30,13 +38,14 @@ const FIELDS = {
     { k: 'nivel', l: 'Nivel / prioridad', opts: ['Alto', 'Medio', 'Bajo'] },
     { k: 'horario', l: 'Horario crítico' },
     { k: 'fuente', l: 'Fuente de la información' },
+    ...SHIP_FIELDS,
   ],
   route: [
     { k: 'modo', l: 'Modo', opts: ['Vehicular', 'Peatonal', 'Bicicleta', 'Moto'] },
     { k: 'sentido', l: 'Sentido de las flechas', def: 'Según las calles (automático)', opts: ['Solo ida', 'Ida y vuelta'] },
     { k: 'frecuencia', l: 'Frecuencia / horario' },
   ],
-  radius: [{ k: 'radio_m', l: 'Radio (metros)', type: 'number' }],
+  radius: [{ k: 'radio_m', l: 'Radio (metros)', type: 'number' }, ...SHIP_FIELDS],
   note: [],
 };
 const RESERVED = new Set(['paradas', 'retorno', 'length_m', 'area_m2', 'perimeter_m', 'duration_s', 'center', 'estudio', 'osm', 'profile', ...Object.values(FIELDS).flat().map((f) => f.k)]);
@@ -373,8 +382,8 @@ function catOptions(kind, current) {
       <span class="sw">${svgIcon('Plus', 14)}</span>Nueva categoría
     </div>`;
 }
-function fieldInputs(kind, props = {}) {
-  return FIELDS[kind].map((f) => `
+function fieldInputs(kind, props = {}, cat) {
+  return FIELDS[kind].filter((f) => !f.ship || shipOn(props, cat)).map((f) => `
     <div class="field"><label>${f.l}</label>${f.opts
       ? `<select class="input" data-f="${f.k}"><option value="">${f.def || '—'}</option>${f.opts.map((o) => `<option ${props[f.k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`
       : `<input class="input" data-f="${f.k}" type="${f.type || 'text'}" value="${esc(props[f.k] ?? '')}">`}</div>`).join('');
@@ -402,7 +411,7 @@ const KIND_TITLE = { poi: 'Nuevo punto', route: 'Nueva ruta', zone: 'Nueva zona'
 
 function createDialog(kind, geometry, props = {}, after, opts = {}) {
   const cats = UBM.CATS[kind];
-  let cat = opts.cat || (S.lastCat[kind] && cats.some((c) => c.id === S.lastCat[kind]) ? S.lastCat[kind] : cats[0].id);
+  let cat = opts.cat || (S.project?.purpose === 'envios' && cats.some((c) => c.id === 'envio') ? 'envio' : null) || (S.lastCat[kind] && cats.some((c) => c.id === S.lastCat[kind]) ? S.lastCat[kind] : cats[0].id);
   if (opts.name && !props.name) props = { ...props, name: opts.name };
   const metrics = UBM.metrics({ geometry });
   const mtxt = metrics.length ? `Longitud: ${fmtDist(metrics.length)}` : metrics.area ? `Área: ${fmtArea(metrics.area)}` : '';
@@ -412,7 +421,7 @@ function createDialog(kind, geometry, props = {}, after, opts = {}) {
     body: `
       <div class="field"><label>Categoría</label><div class="cat-grid" style="grid-template-columns:repeat(${kind === 'poi' ? 3 : 2},1fr)">${catOptions(kind, cat)}</div></div>
       <div class="field"><label>${kind === 'note' ? 'Título' : 'Nombre'}</label><input class="input" id="fName" maxlength="200" value="${esc(props.name || autoName(kind, cat))}"></div>
-      ${kind === 'poi' ? `<div class="row">${fieldInputs(kind, props).replace(/<div class="field">/g, '<div class="field" style="flex:1 1 45%">')}</div>` : fieldInputs(kind, props)}
+      ${kind === 'poi' ? `<div class="row">${fieldInputs(kind, props).replace(/<div class="field">/g, '<div class="field" style="flex:1 1 45%">')}</div>` : fieldInputs(kind, props, cat)}
       <div class="field"><label>${kind === 'note' ? 'Contenido de la nota' : 'Observaciones'}</label><textarea class="input" id="fDesc" placeholder="Detalles relevantes del levantamiento…"></textarea></div>`,
     foot: '<button class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="fSave"><i data-lucide="check"></i> Guardar</button>',
     onClose: () => { if (!saved && after) after(); },
@@ -524,7 +533,7 @@ function renderDetail() {
       <div class="field"><label>Nombre</label><input class="input" id="dName" value="${esc(f.name)}"></div>
       <div class="field"><label>Categoría</label><select class="input" id="dCat">${catSelectOptions(f.kind, f.category)}</select></div>
       <div class="field"><label>Color</label><div class="colors" id="dColors">${[...new Set([cat.color, ...PALETTE])].map((c) => `<button style="background:${c}" data-c="${c}" class="${c === f.color ? 'on' : ''}"></button>`).join('')}<input type="color" id="dColor" value="${f.color.slice(0, 7)}" style="width:24px;height:24px;border:0;padding:0;background:none;cursor:pointer"></div></div>
-      ${fieldInputs(f.kind, p)}
+      ${fieldInputs(f.kind, p, f.category)}
       <div class="field"><label>${f.kind === 'note' ? 'Contenido' : 'Observaciones'}</label><textarea class="input" id="dDesc">${esc(f.description || '')}</textarea></div>
       <div class="field"><label style="display:flex;justify-content:space-between;align-items:center">Atributos adicionales <button class="btn btn-ghost btn-sm" id="addAttr"><i data-lucide="plus"></i> Agregar</button></label>
         <div class="attrs" id="attrs">${custom.map(([k, v]) => attrRow(k, v)).join('')}</div></div>
@@ -971,7 +980,7 @@ function renderAnalysis() {
 /* ---------------- Panel: proyecto ---------------- */
 async function renderProject() {
   const p = S.project, box = $('#tabProject');
-  const PURP = { sondeo_comercial: 'Sondeo comercial', estudio_zona: 'Estudio de zona', seguridad: 'Seguridad', rutas: 'Rutas y logística', inmobiliario: 'Inmobiliario', otro: 'Otro' };
+  const PURP = { sondeo_comercial: 'Sondeo comercial', estudio_zona: 'Estudio de zona', seguridad: 'Seguridad', rutas: 'Rutas y logística', inmobiliario: 'Inmobiliario', envios: 'Costos de envío', otro: 'Otro' };
   box.innerHTML = `
     <div class="sec">
       <h4>Datos del proyecto</h4>
@@ -985,6 +994,7 @@ async function renderProject() {
       </dl>
       ${p.description ? `<p class="muted" style="font-size:12.5px;margin:12px 0 0;line-height:1.5">${esc(p.description)}</p>` : ''}
       <button class="btn btn-sm btn-block" id="pView" style="margin-top:12px"><i data-lucide="locate-fixed"></i> Fijar vista actual como inicial</button>
+      <button class="btn btn-sm btn-block" id="pShip" style="margin-top:8px"><i data-lucide="truck"></i> Costos de envío por zona</button>
     </div>
     <div class="sec">
       <h4>Exportar e importar</h4>
@@ -1000,6 +1010,7 @@ async function renderProject() {
     </div>
     <div class="sec"><h4>Actividad reciente</h4><div id="activity"><span class="spinner"></span></div></div>`;
   icons(box);
+  $('#pShip').onclick = () => shipPanel();
   $('#pView').onclick = async () => {
     const c = S.map.getCenter();
     try { S.project = { ...S.project, ...(await API.put(`/projects/${PID}`, { center_lng: c.lng, center_lat: c.lat, zoom: S.map.getZoom() })) }; toast('Vista inicial guardada', 'success'); } catch (e) { toast(e.message, 'error'); }
