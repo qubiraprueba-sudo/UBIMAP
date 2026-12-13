@@ -528,6 +528,7 @@ function renderDetail() {
         ${f.kind !== 'route' ? '<button class="btn btn-sm btn-primary" id="dTrace" title="Delinea como rutas todas las calles dentro de la zona"><i data-lucide="spline"></i> Trazar pistas de la zona (rutas)</button>' : ''}
         ${f.kind !== 'route' && zoneRoutes(f).length ? `<button class="btn btn-sm btn-danger" id="dDelRoutes" title="Elimina todas las rutas de esta zona (las trazadas automáticamente y las dibujadas dentro de ella)"><i data-lucide="trash-2"></i> Eliminar rutas de la zona (${zoneRoutes(f).length})</button>` : ''}
         ${f.kind !== 'route' ? '<button class="btn btn-sm" id="dSector"><i data-lucide="grid-3x3"></i> Sectorizar zona (dividir en sectores)</button>' : ''}
+        ${f.kind === 'route' ? '<button class="btn btn-sm btn-primary" id="dSplit" title="Corta la ruta en un punto: quedan 2 tramos unidos, cada uno con su tipo de pista"><i data-lucide="scissors"></i> Dividir ruta en tramos</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm" id="dJoin" title="Pega los extremos y vértices a las rutas cercanas y crea nodos de unión en los cruces"><i data-lucide="git-merge"></i> Unir con rutas cercanas</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm" id="dCorr"><i data-lucide="move-horizontal"></i> Crear corredor de la ruta</button>' : ''}
         ${f.kind !== 'route' ? `<button class="btn btn-sm" id="dInside"><i data-lucide="map-pin"></i> ${S.features.filter((x) => x.kind === 'poi' && turf.booleanPointInPolygon(x.geometry.coordinates, f.geometry)).length} puntos dentro de la zona</button>` : ''}
@@ -601,6 +602,7 @@ function renderDetail() {
   if (f.kind === 'poi') bindNearby();
   if ($('#dSector')) $('#dSector').onclick = () => sectorizeDialog(f);
   if ($('#dTrace')) $('#dTrace').onclick = () => roadTraceDialog(f);
+  if ($('#dSplit')) $('#dSplit').onclick = () => splStart(f);
   if ($('#dDelRoutes')) $('#dDelRoutes').onclick = () => deleteZoneRoutes(f);
   if ($('#dCorr')) $('#dCorr').onclick = () => corridorDialog(f);
   if ($('#dInside')) $('#dInside').onclick = () => {
