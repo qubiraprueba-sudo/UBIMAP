@@ -273,3 +273,12 @@ main { padding: 30px 40px 56px; min-width: 0; max-width: 1480px; width: 100%; ma
 .purposes .purpose[data-p="otro"] { grid-column: 1 / -1; }
 
 .pcard .loc.linked { color: var(--primary-600, #1d4ed8); font-weight: 600; }
+
+/* Herramientas incluidas (todas en cada proyecto) */
+.tools-all { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tool-inc { display: flex; gap: 8px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.tool-inc svg { width: 16px; height: 16px; color: var(--primary); flex: none; margin-top: 1px; }
+.tool-inc b { display: block; font-size: 12.5px; }
+.tool-inc span { display: block; font-size: 11px; color: var(--text-3, #64748b); line-height: 1.3; margin-top: 1px; }
+@media (max-width: 720px) { .tools-all { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 480px) { .tools-all { grid-template-columns: 1fr; } }

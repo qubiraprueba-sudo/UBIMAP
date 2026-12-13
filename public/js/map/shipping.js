@@ -22,7 +22,7 @@ function shpFind(pt) {
 }
 
 /* ¿Mostrar costos? En proyectos de envíos o si ya hay alguna tarifa */
-const shpActive = () => S.project?.purpose === 'envios' || shpZones().length > 0;
+const shpActive = () => shpZones().length > 0 || !!shpStore();
 /* Costo de envío hasta un punto: zona con tarifa que lo contiene y distancia a la tienda */
 function shpQuote(pt) {
   const zone = shpFind(pt), store = shpStore();
@@ -43,7 +43,7 @@ function shpPoiHTML(f) {
 function shpBtn() {
   const b = $('#btnShip');
   if (!b) return;
-  b.classList.toggle('hidden', !(S.project?.purpose === 'envios' || shpZones().length));
+  b.classList.remove('hidden'); // disponible en todos los proyectos
   b.classList.toggle('on', !!SHP.m || S.tool === 'ship_query');
 }
 
@@ -258,12 +258,5 @@ function shpInit() {
   S.map.on('click', shpQueryClick);
   S.map.on('idle', shpBtn);
   shpBtn();
-  // Proyecto nuevo de envíos sin tarifas: abrir el panel una vez para empezar
-  const k = `ubm-ship-intro-${PID}`;
-  if (S.project.purpose === 'envios' && !shpZones().length && !sessionStorage.getItem(k)) {
-    sessionStorage.setItem(k, '1');
-    const go = () => (S.styleReady ? shipPanel() : setTimeout(go, 400));
-    setTimeout(go, 800);
-  }
 }
 document.addEventListener('DOMContentLoaded', () => setTimeout(shpInit, 600));

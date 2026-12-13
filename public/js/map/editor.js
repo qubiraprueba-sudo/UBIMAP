@@ -27,7 +27,7 @@ const SHIP_FIELDS = [
   { k: 'tiempo_entrega', l: 'Tiempo de entrega', ship: true },
   { k: 'pedido_minimo', l: 'Pedido mínimo (S/)', type: 'number', ship: true },
 ];
-const shipOn = (props = {}, cat) => S.project?.purpose === 'envios' || cat === 'envio' || props.costo_envio != null;
+const shipOn = (props = {}, cat) => cat === 'envio' || props.costo_envio != null || (typeof shpZones === 'function' && shpZones().length > 0);
 const FIELDS = {
   poi: [
     { k: 'direccion', l: 'Dirección' },
@@ -422,7 +422,7 @@ const KIND_TITLE = { poi: 'Nuevo punto', route: 'Nueva ruta', zone: 'Nueva zona'
 
 function createDialog(kind, geometry, props = {}, after, opts = {}) {
   const cats = UBM.CATS[kind];
-  let cat = opts.cat || (S.project?.purpose === 'envios' && cats.some((c) => c.id === 'envio') ? 'envio' : null) || (S.lastCat[kind] && cats.some((c) => c.id === S.lastCat[kind]) ? S.lastCat[kind] : cats[0].id);
+  let cat = opts.cat || (S.lastCat[kind] && cats.some((c) => c.id === S.lastCat[kind]) ? S.lastCat[kind] : cats[0].id);
   if (opts.name && !props.name) props = { ...props, name: opts.name };
   const metrics = UBM.metrics({ geometry });
   const mtxt = metrics.length ? `Longitud: ${fmtDist(metrics.length)}` : metrics.area ? `Área: ${fmtArea(metrics.area)}` : '';
@@ -1003,13 +1003,11 @@ function renderAnalysis() {
 /* ---------------- Panel: proyecto ---------------- */
 async function renderProject() {
   const p = S.project, box = $('#tabProject');
-  const PURP = { sondeo_comercial: 'Sondeo comercial', estudio_zona: 'Estudio de zona', seguridad: 'Seguridad', rutas: 'Rutas y logística', inmobiliario: 'Inmobiliario', envios: 'Costos de envío', otro: 'Otro' };
   box.innerHTML = `
     <div class="sec">
       <h4>Datos del proyecto</h4>
       <dl class="kv" style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:11px 13px">
         <dt>Código</dt><dd class="mono">${esc(p.code || '—')}</dd>
-        <dt>Tipo</dt><dd>${esc(PURP[p.purpose] || '—')}</dd>
         <dt>Cliente</dt><dd>${esc(p.client || '—')}</dd>
         <dt>Responsable</dt><dd>${esc(p.owner_name)}</dd>
         <dt>Creado</dt><dd>${fmtDate(p.created_at)}</dd>

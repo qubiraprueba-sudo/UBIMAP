@@ -96,7 +96,6 @@ function render() {
   const grid = document.getElementById('grid');
   const cards = list.map((p) => {
     const [st, cls] = STATUS[p.status] || STATUS.activo;
-    const purpose = PURPOSES.find((x) => x.id === p.purpose);
     return `
     <article class="card pcard" data-id="${p.id}">
       <div class="thumb">
@@ -104,7 +103,7 @@ function render() {
         <span class="badge ${cls}"><span class="dot"></span>${st}</span>
         <span class="open-pill">Abrir mapa <i data-lucide="arrow-up-right"></i></span>
         ${p.code ? `<span class="code">${esc(p.code)}</span>` : ''}
-        ${purpose ? `<span class="purpose-tag"><i data-lucide="${purpose.icon}"></i>${esc(purpose.name)}</span>` : ''}
+
       </div>
       <div class="body">
         <h3>${esc(p.name)}</h3>
@@ -149,13 +148,13 @@ function render() {
 /* ---------- Asistente de nuevo proyecto (2 pasos) ---------- */
 function projectFormHTML(p = {}) {
   return `
-    <div class="field"><label>Nombre del proyecto *</label><input class="input" id="pName" maxlength="160" value="${esc(p.name || '')}" placeholder="Ej. Sondeo comercial Av. Arequipa"></div>
+    <div class="field"><label>Nombre del proyecto *</label><input class="input" id="pName" maxlength="160" value="${esc(p.name || '')}" placeholder="Ej. Tienda EXPRESS Ancón"></div>
     <div class="row">
       <div class="field"><label>Cliente / área solicitante</label><input class="input" id="pClient" value="${esc(p.client || '')}" placeholder="Opcional"></div>
       <div class="field"><label>Código interno</label><input class="input" id="pCode" value="${esc(p.code || '')}" placeholder="Se genera automáticamente"></div>
     </div>
-    <div class="field"><label>Tipo de estudio</label>
-      <div class="purposes">${PURPOSES.map((x) => `<div class="purpose ${p.purpose === x.id ? 'on' : ''}" data-p="${x.id}"><i data-lucide="${x.icon}"></i><b>${x.name}</b><span>${x.desc}</span></div>`).join('')}</div>
+    <div class="field"><label>Herramientas incluidas en todos los proyectos</label>
+      <div class="tools-all">${PURPOSES.filter((x) => x.id !== 'otro').map((x) => `<div class="tool-inc"><i data-lucide="${x.icon}"></i><div><b>${x.name}</b><span>${x.desc}</span></div></div>`).join('')}</div>
     </div>
     <div class="field"><label>Descripción / objetivo</label><textarea class="input" id="pDesc" placeholder="¿Qué se busca levantar o analizar en esta zona?">${esc(p.description || '')}</textarea></div>`;
 }
@@ -170,7 +169,7 @@ function readProjectForm(root) {
     client: root.querySelector('#pClient').value.trim(),
     code: root.querySelector('#pCode').value.trim(),
     description: root.querySelector('#pDesc').value.trim(),
-    purpose: root.querySelector('.purpose.on')?.dataset.p || 'otro',
+    purpose: 'integral', // un solo tipo: cada proyecto tiene todas las herramientas
   };
 }
 
