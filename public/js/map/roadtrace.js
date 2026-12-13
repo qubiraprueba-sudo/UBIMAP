@@ -19,22 +19,28 @@ const rtCatFor = (r, cat) => r.main.cls === 'track' ? 'trocha' : r.main.cls === 
 const rtKey = (c) => `${c[0].toFixed(7)},${c[1].toFixed(7)}`;
 const rtRound = (c) => [+c[0].toFixed(7), +c[1].toFixed(7)];
 
-async function rtOverpass(geom) {
+async function rtOverpass(geom, onStep = () => {}) {
   if (turf.area(geom) > 30e6) throw new Error('La zona es demasiado grande (máx. 30 km²).');
-  const q = `[out:json][timeout:120];way["highway"](poly:"${polyString(geom)}");out tags geom;`;
-  const servers = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-  let lastErr;
-  for (const url of servers) {
-    try {
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-      if (!r.ok) throw new Error(`Overpass respondió ${r.status}`);
-      const j = await r.json();
-      // Algunos servidores responden 200 con un error (bloqueo, base caída): probar el siguiente
-      if (!Array.isArray(j.elements) || j.error || /error/i.test(j.remark || '')) throw new Error(j.error || j.remark || 'respuesta inválida');
-      return j.elements;
-    } catch (e) { lastErr = e; }
-  }
-  throw new Error('No se pudo consultar OpenStreetMap (' + (lastErr?.message || 'sin conexión') + '). Intenta de nuevo.');
+  const q = `[out:json][timeout:60];way["highway"](poly:"${polyString(geom)}");out tags geom;`;
+  onStep('Consultando calles de OpenStreetMap… (puede tardar hasta 1 minuto)');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 70000);
+  const direct = async (url) => {
+    const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctrl.signal });
+    const text = await r.text();
+    if (!r.ok) throw new Error(r.status);
+    const j = JSON.parse(text); // páginas de error en XML/HTML caen aquí
+    // Algunos servidores responden 200 con un error (bloqueo, base caída)
+    if (!Array.isArray(j.elements) || j.error || /error/i.test(j.remark || '')) throw new Error('error');
+    return j.elements;
+  };
+  const viaServer = async () => { const r = await API.post('/overpass', { q }); if (!Array.isArray(r.elements)) throw new Error('error'); return r.elements; };
+  // Servidor de UBIMAP (otra IP) y servidores públicos a la vez: gana la primera respuesta válida
+  try {
+    return await Promise.any([viaServer(), ...['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'].map(direct)]);
+  } catch (e) {
+    throw new Error('Los servidores de OpenStreetMap están saturados o no responden en este momento. Espera un minuto y pulsa "Vista previa" para reintentar.');
+  } finally { clearTimeout(timer); ctrl.abort(); }
 }
 
 /* Recorta una línea al polígono: devuelve los tramos que quedan dentro */
@@ -173,8 +179,9 @@ function roadTraceDialog(zone) {
     const pb = el.querySelector('#rtPrev'); pb.disabled = true;
     try {
       if (cache.zid !== z.id) {
-        $r.innerHTML = '<p class="subtle" style="font-size:12.5px;margin:0">Consultando calles de OpenStreetMap…</p>';
-        cache = { zid: z.id, elements: await rtOverpass(z.geometry) };
+        const step = (t) => { $r.innerHTML = `<p class="subtle" style="font-size:12.5px;margin:0">${esc(t)}</p>`; };
+        step('Consultando calles de OpenStreetMap…');
+        cache = { zid: z.id, elements: await rtOverpass(z.geometry, step) };
       }
       let list = rtBuild(cache.elements, z, o);
       const done = new Set(S.features.filter((x) => x.kind === 'route' && x.properties?.zona_id === z.id).map((x) => x.properties?.calle));

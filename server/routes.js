@@ -202,6 +202,36 @@ router.post('/projects/:id/features/bulk-delete', wrap(async (req, res) => {
   res.json({ ok: true, deleted: rowCount });
 }));
 
+// ---------- Proxy de OpenStreetMap (Overpass) ----------
+// Consulta desde el servidor: evita bloqueos por IP del navegador y prueba varios servidores.
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+async function overpassOne(url, q, signal) {
+  const r = await fetch(url, {
+    method: 'POST', body: 'data=' + encodeURIComponent(q), signal,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'UBIMAP/1.0 (estudio de zona)' },
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  let j;
+  try { j = JSON.parse(text); } catch (e) { throw new Error('respuesta no válida'); }
+  if (!Array.isArray(j.elements) || j.error || /error/i.test(j.remark || '')) throw new Error('servidor con error');
+  return { elements: j.elements, server: new URL(url).host };
+}
+// Todos los servidores a la vez: gana la primera respuesta válida (los caídos fallan rápido)
+router.post('/overpass', wrap(async (req, res) => {
+  const q = String(req.body?.q || '');
+  if (!q.startsWith('[out:json]') || q.length > 20000) return res.status(400).json({ error: 'Consulta inválida' });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 55000);
+  try {
+    const out = await Promise.any(OVERPASS.map((u) => overpassOne(u, q, ctrl.signal)));
+    res.json(out);
+  } catch (e) {
+    res.status(502).json({ error: 'Los servidores de OpenStreetMap no respondieron', detail: (e.errors || [e]).map((x) => x.message) });
+  } finally { clearTimeout(timer); ctrl.abort(); }
+}));
+
 // ---------- Categorías personalizadas (compartidas por todos los proyectos) ----------
 
 const DEFAULT_FALLBACK = { poi: 'otro', zone: 'otra', route: 'recorrido', radius: 'influencia', note: 'nota' };
