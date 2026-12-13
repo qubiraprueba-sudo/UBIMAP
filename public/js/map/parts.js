@@ -4,7 +4,7 @@
    entre ellos (MultiLineString). Se agregan dibujando y se quitan
    haciendo clic sobre el tramo.
    ========================================================= */
-const PRT = { f: null, mode: null, hover: null };
+const PRT = { f: null, mode: null, hover: null, parts: [], cut: false, finish: false };
 DRAW_MODE.route_part = 'draw_line_string';
 
 const prtLines = (g) => g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
@@ -40,6 +40,50 @@ async function prtAdd(geom) {
     toast(`Tramo agregado · ${lines.length} tramos en "${f.name}"`, 'success', 2500);
   }
   if (S.tool === 'route_part') { try { S.draw.changeMode('draw_line_string'); } catch (e) { /* */ } prtHint(); }
+}
+
+/* ---- Cortar el tramo mientras se dibuja una ruta nueva ----
+   El tramo en curso se guarda aparte (se ve en naranja) y el dibujo
+   sigue: el siguiente clic empieza otro tramo, sin línea de unión. */
+function prtShowParts() {
+  setTemp(PRT.parts.map((c) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: c }, properties: { color: '#f97316' } })));
+  renderHint();
+}
+function prtCutDrawing() {
+  if (S.tool !== 'route') return;
+  const n = PRT.parts.length;
+  PRT.cut = true;
+  try { S.draw.changeMode('draw_line_string'); } catch (e) { /* */ } // cierra el tramo en curso (dispara draw.create) y empieza otro
+  PRT.cut = false;
+  if (PRT.parts.length === n) return toast('Primero dibuja al menos 2 puntos del tramo', 'info');
+  toast(`Tramo ${PRT.parts.length} listo. Haz clic donde empieza el siguiente tramo`, 'success', 2500);
+}
+function prtFinishDrawing() {
+  if (S.tool !== 'route') return;
+  PRT.finish = true;
+  try { S.draw.changeMode('simple_select'); } catch (e) { /* */ } // si hay un tramo en curso válido, entra por draw.create
+  PRT.finish = false;
+  if (PRT.parts.length) prtSaveParts([]); // no había tramo en curso
+}
+/* Devuelve true si el draw.create lo manejó este módulo */
+function prtDrawCreate(f) {
+  const c = f.geometry?.coordinates;
+  if (PRT.cut) {
+    if (c?.length > 1) PRT.parts.push(c);
+    setTimeout(() => { try { S.draw.delete(f.id); } catch (e) { /* */ } prtShowParts(); }, 0);
+    return true;
+  }
+  if (!PRT.parts.length) return false;
+  setTimeout(() => { try { S.draw.delete(f.id); } catch (e) { /* */ } }, 0);
+  prtSaveParts(c?.length > 1 ? [c] : []);
+  return true;
+}
+function prtSaveParts(extra) {
+  const lines = PRT.parts.concat(extra);
+  PRT.parts = [];
+  if (!lines.length) return;
+  const geom = prtGeom(lines);
+  createDialog('route', geom, {}, () => { try { S.draw.deleteAll(); } catch (e) { /* */ } setTool('select'); });
 }
 
 /* Tras crear una ruta: ofrecer seguir con un tramo separado */

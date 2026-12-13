@@ -222,7 +222,7 @@ function toggleRoads() {
 /* ---------------- Herramientas ---------------- */
 const TOOL_HINT = {
   poi: ['map-pin-plus', 'Haz clic en el mapa para marcar un punto (negocio, casa, servicio…).'],
-  route: ['spline', 'Haz clic para trazar la ruta. Cerca de otra ruta se une sola (círculo naranja). Doble clic o <kbd>Enter</kbd> para terminar.'],
+  route: ['spline', 'Haz clic para trazar la ruta. Cerca de otra ruta se une sola (círculo naranja). <kbd>S</kbd> corta el tramo y empiezas otro separado. Doble clic o <kbd>Enter</kbd> para terminar.'],
   zone: ['pentagon', 'Dibuja el contorno de la zona. Clic en el primer vértice o doble clic para cerrar.'],
   radius: ['circle-dot', 'Clic en el centro y luego clic para fijar el radio.'],
   note: ['sticky-note', 'Haz clic donde quieras dejar una nota de campo.'],
@@ -238,7 +238,7 @@ function setTool(tool) {
   if (S.editing && tool !== 'select') cancelEditShape();
   S.tool = tool;
   document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
-  S.temp = null; setTemp([]);
+  S.temp = null; setTemp([]); if (typeof PRT !== 'undefined') PRT.parts = [];
   if (S.styleReady) { try { S.draw.deleteAll(); } catch (e) { /* */ } }
   const canvas = S.map.getCanvas();
   canvas.style.cursor = tool === 'select' ? '' : 'crosshair';
@@ -252,6 +252,7 @@ function setTool(tool) {
   renderHint();
 }
 
+const prtN = () => (typeof PRT !== 'undefined' ? PRT.parts.length : 0);
 function renderHint(html) {
   const h = $('#hint');
   if (html) { h.innerHTML = html; h.classList.remove('hidden'); icons(h); return; }
@@ -259,8 +260,10 @@ function renderHint(html) {
   if (S.tool === 'route_auto') return renderAutoHint();
   if (S.tool === 'delivery') return DLV.hint();
   const [ic, txt] = TOOL_HINT[S.tool] || ['info', ''];
-  h.innerHTML = `<i data-lucide="${ic}"></i><span>${txt}</span><kbd>Esc</kbd>${S.tool === 'route' ? '<button class="btn btn-sm btn-primary" id="hintTrace" title="Delinea como rutas todas las calles dentro de una zona"><i data-lucide="wand-sparkles"></i> Trazar pistas de una zona</button>' : ''}<button class="btn btn-sm" id="hintCancel">Cancelar</button>`;
+  h.innerHTML = `<i data-lucide="${ic}"></i><span>${txt}</span><kbd>Esc</kbd>${S.tool === 'route' ? `<button class="btn btn-sm btn-primary" id="hintPart" title="Corta aquí la línea: el siguiente clic empieza otro tramo separado de la misma ruta (tecla S)"><i data-lucide="scissors"></i> Nuevo tramo separado${prtN() ? ` · ${prtN()} listo${prtN() === 1 ? '' : 's'}` : ''}</button>${prtN() ? '<button class="btn btn-sm" id="hintPartSave"><i data-lucide="check"></i> Guardar ruta</button>' : ''}` : ''}${S.tool === 'route' ? '<button class="btn btn-sm btn-primary" id="hintTrace" title="Delinea como rutas todas las calles dentro de una zona"><i data-lucide="wand-sparkles"></i> Trazar pistas de una zona</button>' : ''}<button class="btn btn-sm" id="hintCancel">Cancelar</button>`;
   h.classList.remove('hidden'); icons(h);
+  if ($('#hintPart')) $('#hintPart').onclick = () => prtCutDrawing();
+  if ($('#hintPartSave')) $('#hintPartSave').onclick = () => prtFinishDrawing();
   if ($('#hintTrace')) $('#hintTrace').onclick = () => { setTool('select'); roadTraceDialog(); };
   $('#hintCancel').onclick = () => setTool('select');
 }
@@ -330,6 +333,7 @@ function onDrawCreate(f) {
   const tool = S.tool, geom = f.geometry;
   if (S.editing) return;
   if (tool === 'route_part') return prtAdd(geom);
+  if (tool === 'route' && prtDrawCreate(f)) return;
   if (tool === 'measure_line' || tool === 'measure_area') {
     const isLine = tool === 'measure_line';
     const m = isLine ? fmtDist(turf.length(geom, { units: 'meters' })) : `${fmtArea(turf.area(geom))} · perímetro ${fmtDist(turf.length(turf.polygonToLine(geom), { units: 'meters' }))}`;
@@ -1184,6 +1188,7 @@ function bindUI() {
       const f = S.features.find((x) => x.id === S.sel); if (f) deleteFeature(f); return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key.toLowerCase() === 's' && S.tool === 'route') { e.preventDefault(); prtCutDrawing(); return; }
     const t = KEYS[e.key.toLowerCase()];
     if (t) setTool(t);
   });
