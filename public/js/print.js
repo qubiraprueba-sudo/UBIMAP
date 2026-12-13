@@ -10,7 +10,7 @@ const setStatus = (t, done) => {
 async function main() {
   icons();
   const cfg = JSON.parse(localStorage.getItem(`ubm-print-${PID}`) || 'null');
-  const [me, project, all] = await Promise.all([API.get('/auth/me'), API.get(`/projects/${PID}`), API.get(`/projects/${PID}/features`), loadCustomCats()]);
+  const [me, project, all] = await Promise.all([API.get('/auth/me'), API.get(`/projects/${PID}`), API.get(`/projects/${PID}/features?linked=1`), loadCustomCats()]);
   await UBM.gInit(await API.get('/config').catch(() => ({})));
   const opts = cfg || {
     title: project.name, subtitle: project.location_name, paper: 'A4', orientation: 'landscape', legend: true, table: true, study: true,

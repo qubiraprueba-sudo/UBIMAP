@@ -49,7 +49,8 @@ router.get('/projects', wrap(async (req, res) => {
       (SELECT COUNT(*)::int FROM features f WHERE f.project_id=p.id) AS feature_count,
       (SELECT COUNT(*)::int FROM features f WHERE f.project_id=p.id AND f.kind='poi') AS poi_count,
       (SELECT COUNT(*)::int FROM features f WHERE f.project_id=p.id AND f.kind='zone') AS zone_count,
-      (SELECT COUNT(*)::int FROM features f WHERE f.project_id=p.id AND f.kind='route') AS route_count
+      (SELECT COUNT(*)::int FROM features f WHERE f.project_id=p.id AND f.kind='route') AS route_count,
+      (SELECT COUNT(DISTINCT CASE WHEN l.project_id=p.id THEN l.source_id ELSE l.project_id END)::int FROM project_links l WHERE l.project_id=p.id OR l.source_id=p.id) AS link_count
     FROM projects p JOIN users u ON u.id=p.owner_id
     ${admin ? '' : 'WHERE p.owner_id=$1'}
     ORDER BY p.updated_at DESC`, admin ? [] : [req.user.id]);
@@ -135,7 +136,67 @@ router.get('/projects/:id/features', wrap(async (req, res) => {
   const { rows } = await db.query(
     `SELECT f.*, u.name AS created_by_name FROM features f LEFT JOIN users u ON u.id=f.created_by
      WHERE f.project_id=$1 ORDER BY f.created_at`, [p.id]);
+  if (req.query.linked) {
+    // Elementos de los proyectos vinculados (solo los tipos elegidos y si el usuario tiene acceso)
+    const admin = req.user.role === 'admin';
+    const { rows: ext } = await db.query(
+      `SELECT f.*, u.name AS created_by_name, ps.name AS src_project_name, ps.code AS src_project_code
+       FROM project_links l
+       JOIN projects ps ON ps.id=l.source_id
+       JOIN features f ON f.project_id=l.source_id AND f.kind = ANY(l.kinds)
+       LEFT JOIN users u ON u.id=f.created_by
+       WHERE l.project_id=$1 ${admin ? '' : 'AND ps.owner_id=$2'}
+       ORDER BY f.created_at`, admin ? [p.id] : [p.id, req.user.id]);
+    return res.json(rows.concat(ext));
+  }
   res.json(rows);
+}));
+
+/* ---------- Proyectos vinculados ---------- */
+async function canSee(req, id) {
+  const { rows } = await db.query('SELECT * FROM projects WHERE id=$1', [Number(id)]);
+  const p = rows[0];
+  return p && (req.user.role === 'admin' || p.owner_id === req.user.id) ? p : null;
+}
+const LINK_KINDS = ['poi', 'route', 'zone', 'radius', 'note'];
+const cleanKinds = (k) => { const a = (Array.isArray(k) ? k : []).filter((x) => LINK_KINDS.includes(x)); return a.length ? [...new Set(a)] : null; };
+
+router.get('/projects/:id/links', wrap(async (req, res) => {
+  const p = await loadProject(req, res);
+  if (!p) return;
+  const q = (col, other) => db.query(
+    `SELECT l.${other} AS project_id, l.kinds, l.created_at, o.name, o.code, o.purpose,
+       (SELECT COUNT(*)::int FROM features f WHERE f.project_id=o.id AND f.kind = ANY(l.kinds)) AS shared
+     FROM project_links l JOIN projects o ON o.id=l.${other} WHERE l.${col}=$1 ORDER BY l.created_at`, [p.id]);
+  const [src, tgt] = await Promise.all([q('project_id', 'source_id'), q('source_id', 'project_id')]);
+  res.json({ sources: src.rows, targets: tgt.rows });
+}));
+
+router.post('/projects/:id/links', wrap(async (req, res) => {
+  const p = await loadProject(req, res);
+  if (!p) return;
+  const src = await canSee(req, req.body.source_id);
+  if (!src || src.id === p.id) return res.status(400).json({ error: 'Elige otro proyecto al que tengas acceso' });
+  const kinds = cleanKinds(req.body.kinds);
+  if (!kinds) return res.status(400).json({ error: 'Elige al menos un tipo de elemento para compartir' });
+  const up = (a, b, k) => db.query(
+    `INSERT INTO project_links (project_id, source_id, kinds) VALUES ($1,$2,$3)
+     ON CONFLICT (project_id, source_id) DO UPDATE SET kinds=EXCLUDED.kinds`, [a, b, k]);
+  await up(p.id, src.id, kinds);
+  if (req.body.both) await up(src.id, p.id, cleanKinds(req.body.back_kinds) || kinds);
+  db.log(p.id, req.user.id, 'proyecto_vinculado', src.name);
+  if (req.body.both) db.log(src.id, req.user.id, 'proyecto_vinculado', p.name);
+  res.json({ ok: true });
+}));
+
+router.delete('/projects/:id/links/:sid', wrap(async (req, res) => {
+  const p = await loadProject(req, res);
+  if (!p) return;
+  const sid = Number(req.params.sid);
+  await db.query('DELETE FROM project_links WHERE project_id=$1 AND source_id=$2', [p.id, sid]);
+  if (req.query.both) await db.query('DELETE FROM project_links WHERE project_id=$1 AND source_id=$2', [sid, p.id]);
+  db.log(p.id, req.user.id, 'proyecto_desvinculado', String(sid));
+  res.json({ ok: true });
 }));
 
 router.post('/projects/:id/features', wrap(async (req, res) => {
@@ -163,8 +224,18 @@ async function loadFeature(req, res) {
   const p = await loadProject(req, res);
   if (!p) return null;
   const { rows } = await db.query('SELECT * FROM features WHERE id=$1 AND project_id=$2', [Number(req.params.fid), p.id]);
-  if (!rows[0]) { res.status(404).json({ error: 'Elemento no encontrado' }); return null; }
-  return { p, f: rows[0] };
+  if (rows[0]) return { p, f: rows[0] };
+  // Elemento de un proyecto vinculado: se edita en su proyecto de origen (los cambios se ven en ambos)
+  const admin = req.user.role === 'admin';
+  const { rows: ln } = await db.query(
+    `SELECT f.*, row_to_json(ps.*) AS src FROM features f
+     JOIN project_links l ON l.source_id=f.project_id AND f.kind = ANY(l.kinds)
+     JOIN projects ps ON ps.id=f.project_id
+     WHERE f.id=$1 AND l.project_id=$2 ${admin ? '' : 'AND ps.owner_id=$3'}`,
+    admin ? [Number(req.params.fid), p.id] : [Number(req.params.fid), p.id, req.user.id]);
+  if (!ln[0]) { res.status(404).json({ error: 'Elemento no encontrado' }); return null; }
+  const { src, ...f } = ln[0];
+  return { p: src, f };
 }
 
 router.put('/projects/:id/features/:fid', wrap(async (req, res) => {

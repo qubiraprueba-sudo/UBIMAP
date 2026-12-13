@@ -271,3 +271,5 @@ main { padding: 30px 40px 56px; min-width: 0; max-width: 1480px; width: 100%; ma
 
 /* 7 tipos: "Otro" ocupa la fila completa */
 .purposes .purpose[data-p="otro"] { grid-column: 1 / -1; }
+
+.pcard .loc.linked { color: var(--primary-600, #1d4ed8); font-weight: 600; }

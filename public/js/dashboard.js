@@ -110,6 +110,7 @@ function render() {
         <h3>${esc(p.name)}</h3>
         <div class="loc"><i data-lucide="map-pin"></i>${esc(p.location_name || `${p.center_lat.toFixed(4)}, ${p.center_lng.toFixed(4)}`)}</div>
         ${p.client ? `<div class="loc" style="margin-top:4px"><i data-lucide="briefcase"></i>${esc(p.client)}</div>` : ''}
+        ${p.link_count ? `<div class="loc linked" style="margin-top:4px" title="Comparte datos en vivo con otros proyectos"><i data-lucide="link-2"></i>Vinculado con ${p.link_count} proyecto${p.link_count === 1 ? '' : 's'}</div>` : ''}
       </div>
       <div class="stats">
         <span title="Puntos"><i data-lucide="map-pin"></i>${p.poi_count}</span>

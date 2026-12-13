@@ -98,6 +98,18 @@ CREATE TABLE IF NOT EXISTS activity (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_activity_project ON activity(project_id);
+
+-- Proyectos vinculados: project_id muestra y edita los elementos de source_id (de los tipos en kinds)
+CREATE TABLE IF NOT EXISTS project_links (
+  id          SERIAL PRIMARY KEY,
+  project_id  INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  source_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  kinds       TEXT[] NOT NULL DEFAULT '{poi,route,zone,radius,note}',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (project_id, source_id),
+  CHECK (project_id <> source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_links_source ON project_links(source_id);
 `;
 
 async function doInit() {

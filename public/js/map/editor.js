@@ -10,6 +10,8 @@ const S = {
   temp: null, lastStudy: null, styleReady: false,
 };
 const $ = (s, r = document) => r.querySelector(s);
+/* Elemento que viene de un proyecto vinculado (se guarda en su proyecto de origen) */
+const isLinked = (f) => f && f.project_id != null && Number(f.project_id) !== Number(PID);
 const svgIcon = (Name, size = 16) => {
   const n = lucide.icons[Name] || lucide.icons.MapPin;
   const el = lucide.createElement(n); el.setAttribute('width', size); el.setAttribute('height', size);
@@ -54,7 +56,7 @@ const RESERVED = new Set(['paradas', 'retorno', 'length_m', 'area_m2', 'perimete
 async function init() {
   icons();
   try {
-    [S.me, S.project, S.features, , S.cfg] = await Promise.all([API.get('/auth/me'), API.get(`/projects/${PID}`), API.get(`/projects/${PID}/features`), loadCustomCats(), API.get('/config').catch(() => ({}))]);
+    [S.me, S.project, S.features, , S.cfg] = await Promise.all([API.get('/auth/me'), API.get(`/projects/${PID}`), API.get(`/projects/${PID}/features?linked=1`), loadCustomCats(), API.get('/config').catch(() => ({}))]);
     await UBM.gInit(S.cfg);
     if (UBM.BASEMAPS[S.basemap]?.needsKey && !UBM.G.roadmap || !UBM.BASEMAPS[S.basemap]) S.basemap = 'calles';
   } catch (e) {
@@ -530,6 +532,7 @@ function renderDetail() {
       <button class="btn btn-ghost btn-sm btn-icon" id="dZoom" title="Acercar"><i data-lucide="scan"></i></button>
     </div>
     <div class="detail-body">
+      ${isLinked(f) ? `<div class="d-linked"><i data-lucide="link-2"></i><span>Vinculado desde <b>${esc(f.src_project_name || 'otro proyecto')}</b>${f.src_project_code ? ` (${esc(f.src_project_code)})` : ''}. Lo que cambies aquí se guarda también en ese proyecto.</span></div>` : ''}
       <div class="field"><label>Nombre</label><input class="input" id="dName" value="${esc(f.name)}"></div>
       <div class="field"><label>Categoría</label><select class="input" id="dCat">${catSelectOptions(f.kind, f.category)}</select></div>
       <div class="field"><label>Color</label><div class="colors" id="dColors">${[...new Set([cat.color, ...PALETTE])].map((c) => `<button style="background:${c}" data-c="${c}" class="${c === f.color ? 'on' : ''}"></button>`).join('')}<input type="color" id="dColor" value="${f.color.slice(0, 7)}" style="width:24px;height:24px;border:0;padding:0;background:none;cursor:pointer"></div></div>
@@ -900,7 +903,7 @@ function renderList() {
       const sub = [cat.name, k === 'poi' ? (f.properties?.estado || f.properties?.direccion) : f.properties?.tipo_via].filter(Boolean).join(' · ');
       return `<div class="el ${f.id === S.sel ? 'sel' : ''} ${f.visible ? '' : 'hidden-el'}" data-id="${f.id}">
         <span class="sw" style="background:${f.color}">${svgIcon(cat.icon || KIND_SVG[k], 13)}</span>
-        <div class="tx"><b>${esc(f.name)}</b><span>${esc(sub)}</span></div>
+        <div class="tx"><b>${esc(f.name)}</b><span>${isLinked(f) ? `<i class="el-link" title="Vinculado desde el proyecto ${esc(f.src_project_name || '')}">${svgIcon('Link2', 11)} ${esc(f.src_project_name || 'otro proyecto')}</i> · ` : ''}${esc(sub)}</span></div>
         ${metric ? `<span class="mt">${esc(metric)}</span>` : ''}
         <button class="btn btn-ghost btn-sm btn-icon eye ${f.visible ? '' : 'off'}" data-eye="${f.id}" title="${f.visible ? 'Ocultar' : 'Mostrar'}">${svgIcon(f.visible ? 'Eye' : 'EyeOff', 14)}</button>
       </div>`;
@@ -996,6 +999,8 @@ async function renderProject() {
       <button class="btn btn-sm btn-block" id="pView" style="margin-top:12px"><i data-lucide="locate-fixed"></i> Fijar vista actual como inicial</button>
       <button class="btn btn-sm btn-block" id="pShip" style="margin-top:8px"><i data-lucide="truck"></i> Costos de envío por zona</button>
     </div>
+    <div class="sec" id="pLinks">
+    </div>
     <div class="sec">
       <h4>Exportar e importar</h4>
       <div class="btn-col">
@@ -1011,6 +1016,7 @@ async function renderProject() {
     <div class="sec"><h4>Actividad reciente</h4><div id="activity"><span class="spinner"></span></div></div>`;
   icons(box);
   $('#pShip').onclick = () => shipPanel();
+  lnkRender();
   $('#pView').onclick = async () => {
     const c = S.map.getCenter();
     try { S.project = { ...S.project, ...(await API.put(`/projects/${PID}`, { center_lng: c.lng, center_lat: c.lat, zoom: S.map.getZoom() })) }; toast('Vista inicial guardada', 'success'); } catch (e) { toast(e.message, 'error'); }
