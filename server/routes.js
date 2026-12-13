@@ -189,6 +189,19 @@ router.delete('/projects/:id/features/:fid', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Borrado masivo (p. ej. todas las rutas de una zona)
+router.post('/projects/:id/features/bulk-delete', wrap(async (req, res) => {
+  const p = await loadProject(req, res);
+  if (!p) return;
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isInteger);
+  if (!ids.length) return res.status(400).json({ error: 'No hay elementos para eliminar' });
+  if (ids.length > 5000) return res.status(400).json({ error: 'Máximo 5000 elementos por operación' });
+  const { rowCount } = await db.query('DELETE FROM features WHERE project_id=$1 AND id = ANY($2::int[])', [p.id, ids]);
+  await db.query('UPDATE projects SET updated_at=now() WHERE id=$1', [p.id]);
+  db.log(p.id, req.user.id, 'elemento_eliminado', `${rowCount} elementos`);
+  res.json({ ok: true, deleted: rowCount });
+}));
+
 // ---------- Categorías personalizadas (compartidas por todos los proyectos) ----------
 
 const DEFAULT_FALLBACK = { poi: 'otro', zone: 'otra', route: 'recorrido', radius: 'influencia', note: 'nota' };

@@ -116,7 +116,8 @@ function rtBuild(elements, zone, opts) {
     groups = pieces.map((p) => ({ name: p.name, items: [p] }));
   }
   const rank = ['motorway', 'primary', 'secondary', 'tertiary', 'minor', 'service', 'track', 'path'];
-  let sn = 0;
+  // La numeración "s/n" sigue a la mayor existente en el proyecto (se reinicia si se eliminaron)
+  let sn = (typeof S !== 'undefined' ? S.features : []).reduce((mx, f) => { const m = / s\/n (\d+)$/.exec(f.name || ''); return m ? Math.max(mx, +m[1]) : mx; }, 0);
   const out = groups.map((g) => {
     const lines = rtChain(g.items.map((i) => i.coords)).filter((l) => l.length > 1);
     if (!lines.length) return null;

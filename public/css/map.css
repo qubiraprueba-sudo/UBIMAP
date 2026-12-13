@@ -657,3 +657,38 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; b
 .rd-sum .two { background: #16a34a; } .rd-sum .one { background: #fff; box-shadow: inset 0 0 0 1.5px #475569; } .rd-sum .wrong { background: #dc2626; } .rd-sum .unk { background: #94a3b8; }
 .rd-warn { margin: 7px 0 0; color: #b91c1c; line-height: 1.4; }
 .rd-note { margin: 6px 0 0; color: var(--text-3); }
+
+/* ---------- Leyenda del mapa ---------- */
+.map-legend {
+  position: absolute; right: 12px; bottom: 40px; z-index: 4; width: 228px;
+  background: rgba(255, 255, 255, .96); backdrop-filter: blur(10px);
+  border: 1px solid rgba(15, 23, 42, .1); border-radius: 12px; box-shadow: var(--shadow);
+  font-size: 11.5px; overflow: hidden; display: flex; flex-direction: column;
+  max-height: calc(100% - 300px); min-height: 34px;
+}
+.map-legend:not(.open) { width: auto; }
+.lg-head { display: flex; align-items: center; gap: 6px; width: 100%; height: 34px; padding: 0 10px; border: 0; background: none; cursor: pointer; font: 700 11px var(--font); text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); flex: none; }
+.lg-head svg { width: 14px; height: 14px; color: var(--primary); }
+.lg-head .lg-chev { margin-left: auto; color: var(--text-3); }
+.map-legend.open .lg-head { border-bottom: 1px solid var(--border); }
+.lg-body { overflow-y: auto; padding: 4px 10px 8px; }
+.lg-body section + section { border-top: 1px dashed var(--border); margin-top: 4px; }
+.lg-body h5 { margin: 6px 0 3px; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--text-3); }
+.lg-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; color: var(--text); font-weight: 500; line-height: 1.25; }
+.lg-row b { color: var(--text-3); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lg-sym { width: 30px; flex: none; display: grid; place-items: center; }
+.lg-sym img { display: block; height: auto; }
+.lg-tx { min-width: 0; }
+.lg-line { display: block; width: 28px; height: 0; border-top: 5px solid var(--c); border-radius: 3px; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px rgba(15, 23, 42, .12); }
+.lg-line.dash { border-top-style: dashed; }
+.lg-area { display: block; width: 24px; height: 14px; border-radius: 4px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 28%, transparent); }
+.lg-area.dashed { border-radius: 50%; width: 16px; height: 16px; border-style: dashed; }
+.lg-node { display: block; width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2px solid #0f172a; }
+.lg-pin { width: 18px; height: 18px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); display: grid; place-items: center; color: #fff; border: 1.5px solid #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.lg-pin svg { transform: rotate(45deg); }
+.lg-pin.sq { border-radius: 5px; transform: none; }
+.lg-pin.sq svg { transform: none; }
+.lg-heat { height: 8px; border-radius: 4px; margin: 4px 0 2px; background: linear-gradient(90deg, #3b82f6, #22d3ee, #a3e635, #facc15, #f97316, #dc2626); }
+.lg-heat-l { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-3); }
+.lg-note { margin: 4px 0 0; font-size: 10.5px; color: var(--text-3); }
+.lg-dark { background: #64748b; border-radius: 5px; padding: 1px 6px; display: grid; place-items: center; }

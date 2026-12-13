@@ -376,6 +376,13 @@ function readFields(root, kind) {
 }
 
 const shortName = (kind, cat) => UBM.cat(kind, cat).name.split(' (')[0].split(' / ')[0];
+/* Siguiente número libre del nombre automático ("Ruta de recorrido 3"): sigue al mayor existente,
+   así al eliminar elementos la numeración se reinicia (si no queda ninguno, vuelve a 1) */
+function nextNum(base) {
+  const re = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} (\\d+)$`, 'i');
+  return S.features.reduce((mx, f) => { const m = re.exec(f.name || ''); return m ? Math.max(mx, +m[1]) : mx; }, 0) + 1;
+}
+const autoName = (kind, cat) => { const b = shortName(kind, cat); return `${b} ${nextNum(b)}`; };
 const KIND_TITLE = { poi: 'Nuevo punto', route: 'Nueva ruta', zone: 'Nueva zona', radius: 'Nuevo radio de influencia', note: 'Nueva nota de campo' };
 
 function createDialog(kind, geometry, props = {}, after, opts = {}) {
@@ -383,14 +390,13 @@ function createDialog(kind, geometry, props = {}, after, opts = {}) {
   let cat = opts.cat || (S.lastCat[kind] && cats.some((c) => c.id === S.lastCat[kind]) ? S.lastCat[kind] : cats[0].id);
   if (opts.name && !props.name) props = { ...props, name: opts.name };
   const metrics = UBM.metrics({ geometry });
-  const count = S.features.filter((f) => f.kind === kind).length + 1;
   const mtxt = metrics.length ? `Longitud: ${fmtDist(metrics.length)}` : metrics.area ? `Área: ${fmtArea(metrics.area)}` : '';
   let saved = false;
   const m = openModal({
     title: KIND_TITLE[kind], subtitle: mtxt, size: kind === 'poi' ? 'lg' : '',
     body: `
       <div class="field"><label>Categoría</label><div class="cat-grid" style="grid-template-columns:repeat(${kind === 'poi' ? 3 : 2},1fr)">${catOptions(kind, cat)}</div></div>
-      <div class="field"><label>${kind === 'note' ? 'Título' : 'Nombre'}</label><input class="input" id="fName" maxlength="200" value="${esc(props.name || `${shortName(kind, cat)} ${count}`)}"></div>
+      <div class="field"><label>${kind === 'note' ? 'Título' : 'Nombre'}</label><input class="input" id="fName" maxlength="200" value="${esc(props.name || autoName(kind, cat))}"></div>
       ${kind === 'poi' ? `<div class="row">${fieldInputs(kind, props).replace(/<div class="field">/g, '<div class="field" style="flex:1 1 45%">')}</div>` : fieldInputs(kind, props)}
       <div class="field"><label>${kind === 'note' ? 'Contenido de la nota' : 'Observaciones'}</label><textarea class="input" id="fDesc" placeholder="Detalles relevantes del levantamiento…"></textarea></div>`,
     foot: '<button class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="fSave"><i data-lucide="check"></i> Guardar</button>',
@@ -404,7 +410,7 @@ function createDialog(kind, geometry, props = {}, after, opts = {}) {
   const pickCat = (id) => {
     cat = id;
     root.querySelectorAll('.cat-opt').forEach((x) => x.classList.toggle('on', x.dataset.c === id));
-    if (!nameTouched) nameEl.value = `${shortName(kind, cat)} ${count}`;
+    if (!nameTouched) nameEl.value = autoName(kind, cat);
   };
   const bindGrid = () => root.querySelectorAll('.cat-opt').forEach((el) => el.onclick = () => {
     if (!el.dataset.add) return pickCat(el.dataset.c);
@@ -512,6 +518,7 @@ function renderDetail() {
       ${f.kind === 'poi' ? nearbyHTML(f) : ''}
       ${['zone', 'radius', 'route'].includes(f.kind) ? `<div class="btn-col" style="margin-top:14px">
         ${f.kind !== 'route' ? '<button class="btn btn-sm btn-primary" id="dTrace" title="Delinea como rutas todas las calles dentro de la zona"><i data-lucide="spline"></i> Trazar pistas de la zona (rutas)</button>' : ''}
+        ${f.kind !== 'route' && zoneRoutes(f).length ? `<button class="btn btn-sm btn-danger" id="dDelRoutes" title="Elimina todas las rutas de esta zona (las trazadas automáticamente y las dibujadas dentro de ella)"><i data-lucide="trash-2"></i> Eliminar rutas de la zona (${zoneRoutes(f).length})</button>` : ''}
         ${f.kind !== 'route' ? '<button class="btn btn-sm" id="dSector"><i data-lucide="grid-3x3"></i> Sectorizar zona (dividir en sectores)</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm" id="dJoin" title="Pega los extremos y vértices a las rutas cercanas y crea nodos de unión en los cruces"><i data-lucide="git-merge"></i> Unir con rutas cercanas</button>' : ''}
         ${f.kind === 'route' ? '<button class="btn btn-sm" id="dCorr"><i data-lucide="move-horizontal"></i> Crear corredor de la ruta</button>' : ''}
@@ -586,6 +593,7 @@ function renderDetail() {
   if (f.kind === 'poi') bindNearby();
   if ($('#dSector')) $('#dSector').onclick = () => sectorizeDialog(f);
   if ($('#dTrace')) $('#dTrace').onclick = () => roadTraceDialog(f);
+  if ($('#dDelRoutes')) $('#dDelRoutes').onclick = () => deleteZoneRoutes(f);
   if ($('#dCorr')) $('#dCorr').onclick = () => corridorDialog(f);
   if ($('#dInside')) $('#dInside').onclick = () => {
     const ids = new Set(S.features.filter((x) => x.kind === 'poi' && turf.booleanPointInPolygon(x.geometry.coordinates, f.geometry)).map((x) => x.id));
@@ -617,6 +625,32 @@ async function updateFeature(f, patch, quiet) {
     if (!quiet) toast('Cambios guardados', 'success');
     return true;
   } catch (e) { toast(e.message, 'error'); return false; } finally { saving(false); }
+}
+
+/* Rutas de una zona: las trazadas para ella y las que no pertenecen a otra zona pero pasan por ella */
+function zoneRoutes(z) {
+  if (!/Polygon/.test(z.geometry?.type)) return [];
+  const zg = turf.feature(z.geometry);
+  return S.features.filter((r) => r.kind === 'route' && (r.properties?.zona_id === z.id
+    || (!r.properties?.zona_id && (() => { try { return turf.booleanIntersects(turf.feature(r.geometry), zg); } catch (e) { return false; } })())));
+}
+async function deleteZoneRoutes(z) {
+  const list = zoneRoutes(z);
+  if (!list.length) return toast('Esta zona no tiene rutas', 'info');
+  const auto = list.filter((r) => r.properties?.zona_id === z.id).length;
+  const km = list.reduce((a, r) => a + (UBM.metrics(r).length || 0), 0);
+  if (!(await confirmDialog('Eliminar rutas de la zona',
+    `Se eliminarán ${list.length} rutas de "${z.name}" (${fmtDist(km)}): ${auto} trazadas automáticamente y ${list.length - auto} dibujadas dentro de la zona. Esta acción no se puede deshacer.`,
+    `Eliminar ${list.length} rutas`))) return;
+  try {
+    saving(true);
+    const ids = list.map((r) => r.id);
+    const r = await API.post(`/projects/${PID}/features/bulk-delete`, { ids });
+    const del = new Set(ids);
+    S.features = S.features.filter((x) => !del.has(x.id));
+    refreshMap(); renderList(); renderAnalysis(); renderDetail();
+    toast(`${r.deleted} rutas eliminadas de "${z.name}"`, 'success');
+  } catch (e) { toast(e.message, 'error'); } finally { saving(false); }
 }
 
 async function deleteFeature(f) {
