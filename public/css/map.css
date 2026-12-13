@@ -776,3 +776,17 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; b
 .el-group h5 .g-eye:hover { background: var(--surface-3); color: var(--text); }
 .el-group h5 .g-eye.off { color: #dc2626; }
 .chip.chip-link { color: var(--primary-600, #1d4ed8); }
+
+/* Costo de envío en la ficha del punto */
+.d-ship { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; }
+.d-ship > svg { width: 20px; height: 20px; color: #059669; flex: none; }
+.d-ship > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.d-ship b { font-size: 13px; color: #065f46; }
+.d-ship .d-ship-cost { font-size: 17px; }
+.d-ship span { font-size: 11.5px; color: #047857; line-height: 1.35; }
+.d-ship.out { background: #fef2f2; border-color: #fecaca; }
+.d-ship.out > svg, .d-ship.out b, .d-ship.out span { color: #b91c1c; }
+.d-ship.warn { background: #fffbeb; border-color: #fde68a; }
+.d-ship.warn > svg, .d-ship.warn b, .d-ship.warn span { color: #92400e; }
+.d-ship.store { background: var(--primary-50, #eef4ff); border-color: #c7d6ff; }
+.d-ship.store > svg, .d-ship.store b, .d-ship.store span { color: var(--primary-600, #1d4ed8); }

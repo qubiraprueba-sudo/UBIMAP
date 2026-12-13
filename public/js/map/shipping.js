@@ -21,6 +21,25 @@ function shpFind(pt) {
   return hits.sort((a, b) => turf.area(a.geometry) - turf.area(b.geometry))[0] || null;
 }
 
+/* ¿Mostrar costos? En proyectos de envíos o si ya hay alguna tarifa */
+const shpActive = () => S.project?.purpose === 'envios' || shpZones().length > 0;
+/* Costo de envío hasta un punto: zona con tarifa que lo contiene y distancia a la tienda */
+function shpQuote(pt) {
+  const zone = shpFind(pt), store = shpStore();
+  return { zone, cost: zone ? UBM.shipCost(zone) : null, store, dist: store ? turf.distance(store.geometry.coordinates, pt, { units: 'meters' }) : null };
+}
+/* Recuadro "Envío" en la ficha de un punto */
+function shpPoiHTML(f) {
+  if (!shpActive() || f.geometry?.type !== 'Point') return '';
+  if (f.properties?.es_tienda) return `<div class="d-ship store"><i data-lucide="store"></i><div><b>Esta es la tienda</b><span>Los costos y distancias de envío se calculan desde aquí.</span></div><button class="btn btn-sm" data-shipcfg>Tarifas</button></div>`;
+  if (!shpZones().length) return `<div class="d-ship warn"><i data-lucide="truck"></i><div><b>Aún no hay tarifas de envío</b><span>Genera anillos desde la tienda o ponle precio a tus zonas para ver aquí el costo de envío.</span></div><button class="btn btn-sm btn-primary" data-shipcfg>Configurar</button></div>`;
+  const q = shpQuote(f.geometry.coordinates), p = q.zone?.properties || {};
+  return `<div class="d-ship ${q.zone ? '' : 'out'}"><i data-lucide="${q.zone ? 'truck' : 'circle-off'}"></i><div>
+    ${q.zone ? `<b class="d-ship-cost">${UBM.money(q.cost)}</b><span>${esc(q.zone.name)}${p.tiempo_entrega ? ` · ${esc(p.tiempo_entrega)}` : ''}${p.pedido_minimo != null ? ` · mín. S/ ${Number(p.pedido_minimo).toFixed(2)}` : ''}</span>` : '<b>Fuera de las zonas de envío</b><span>Este punto no está dentro de ninguna zona con tarifa.</span>'}
+    ${q.dist != null ? `<span>A ${fmtDist(q.dist)} de ${esc(q.store.name)} (línea recta)</span>` : '<span>Marca la tienda en Envíos para ver la distancia.</span>'}
+  </div><button class="btn btn-sm" data-shipcfg>Tarifas</button></div>`;
+}
+
 function shpBtn() {
   const b = $('#btnShip');
   if (!b) return;
@@ -54,7 +73,7 @@ function shpRender() {
   const pois = S.features.filter((f) => f.kind === 'poi');
   const store = shpStore();
   const zones = shpZones();
-  const free = S.features.filter((f) => (f.kind === 'zone' || f.kind === 'radius') && UBM.shipCost(f) == null && f.category !== 'estudio');
+  const free = S.features.filter((f) => (f.kind === 'zone' || f.kind === 'radius') && UBM.shipCost(f) == null);
   const rings = SHP.rings || (SHP.rings = SHP_RINGS_DEF.map((r) => r.slice()));
   box.innerHTML = `
     <div class="shp-sec">
